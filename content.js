@@ -61,6 +61,53 @@
     return times.length;
   }
 
+  // ---------- word log ----------
+  // Every word the user has seen swapped, in chrome.storage.local (never synced):
+  // { [headword]: { head, def, original, count, lastSeen } }, capped at LOG_CAP entries.
+  // Writes are buffered and flushed at most every 2 seconds.
+  const LOG_KEY = "wordLog";
+  const LOG_CAP = 500;
+  const logBuffer = new Map();
+  let logTimer = null;
+
+  function logWord(head, def, original) {
+    const b = logBuffer.get(head) || { def, n: 0 };
+    b.n++;
+    b.original = original.toLowerCase();
+    b.last = Date.now();
+    logBuffer.set(head, b);
+    if (!logTimer) logTimer = setTimeout(flushLog, 2000);
+  }
+
+  function flushLog() {
+    clearTimeout(logTimer);
+    logTimer = null;
+    if (!logBuffer.size) return;
+    const batch = new Map(logBuffer);
+    logBuffer.clear();
+    try {
+      chrome.storage.local.get({ [LOG_KEY]: {} }, (v) => {
+        const log = v[LOG_KEY] || {};
+        for (const [head, b] of batch) {
+          const e = log[head] || { head, count: 0 };
+          e.def = b.def;
+          e.original = b.original;
+          e.count += b.n;
+          e.lastSeen = b.last;
+          log[head] = e;
+        }
+        const heads = Object.keys(log);
+        if (heads.length > LOG_CAP) {
+          heads.sort((a, b) => log[b].lastSeen - log[a].lastSeen).slice(LOG_CAP).forEach((h) => delete log[h]);
+        }
+        chrome.storage.local.set({ [LOG_KEY]: log });
+      });
+    } catch (e) {
+      // the extension was reloaded while this tab stayed open; nothing to write to
+    }
+  }
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushLog(); });
+
   const keys = Object.keys(MAP).filter((k) => /^[a-z]+$/.test(k));
   const RE = new RegExp("\\b(" + keys.join("|") + ")\\b", "gi");
 
@@ -144,6 +191,7 @@
             if (hash01(salt + key) > chance) continue;
             recent.get(entry.head).push(Date.now());
           }
+          logWord(entry.head, entry.def, m[1]); // new swap, not a re-render of an old one
         }
         nowKept.add(key);
         let before = text.slice(last, m.index);

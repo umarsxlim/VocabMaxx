@@ -93,3 +93,14 @@ button {
 button:hover { background: rgba(29, 155, 240, 0.1); }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 button.danger { color: var(--danger); }
+
+/* word log */
+#log-section .row { cursor: default; }
+.count { color: var(--muted); font-weight: 400; }
+#log-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+#log-list li { border-top: 1px solid var(--border); padding: 7px 0; }
+.log-head { font-weight: 700; color: var(--accent); }
+.log-meta { color: var(--muted); font-size: 11px; }
+.log-def { font-size: 12px; margin-top: 2px; }
+#log-list::-webkit-scrollbar { width: 6px; }
+#log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }

@@ -4,6 +4,11 @@
   const MIN_GAP = 45;       // min characters between swaps, so they spread through long tweets
   const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
+  // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
+  const TWEET_SEL = 'article [id$="-text"], [data-testid="tweetText"]';
+  // Elements we add to the page. Mutations inside them are ours and are ignored.
+  const OWN_SEL = ".vocab-swap, #vocabmaxx-badge, #vocabmaxx-card";
+
   // The fixture page sets this to swap every word that passes the context guards.
   // Content scripts can't see page variables on x.com, so it has no effect there.
   const TEST = window.VOCABMAXX_TEST === true;
@@ -19,9 +24,6 @@
     return true;
   }
 
-  // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
-  const TWEET_SEL = 'article [id$="-text"], [data-testid="tweetText"]';
-
   let enabled = true;
 
   // The text each tweet had right after we processed it. X re-renders the spans inside
@@ -31,6 +33,11 @@
   // Swap keys ("word:position") each tweet got last time, so a re-render brings back
   // exactly those swaps without spending the words' cooldown again.
   let kept = new WeakMap();
+
+  // Running totals for the badge, so it never has to query the whole document.
+  let swapsIn = new WeakMap(); // tweet element -> swaps currently shown in it
+  let totalSwaps = 0;
+  let tweetsSeen = 0;
 
   // headword -> timestamps of recent swaps. Common words ("understand") would otherwise
   // vanish from the feed entirely; this makes them show up swapped only now and then.
@@ -69,17 +76,19 @@
   }
 
   function processTweet(el) {
-    if (!enabled) return;
+    if (!enabled || !el.isConnected) return;
     const current = el.textContent;
     if (!current.trim()) return;             // X may fill the text in a moment later
     if (seen.get(el) === current) return;    // nothing new since our last pass
+    if (!swapsIn.has(el)) tweetsSeen++;
     unswap(el);                              // start clean if X kept some of our spans
     // per-tweet salt from the tweet's opening, which "Show more" doesn't change
     const salt = el.textContent.slice(0, 40);
     // original tweet text, lowercased, curly apostrophes straightened (same length)
-    const full = el.textContent.replace(/[\u2018\u2019]/g, "'").toLowerCase();
+    const full = el.textContent.replace(/[‘’]/g, "'").toLowerCase();
 
     let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
+    let count = 0;
     const prevKeys = kept.get(el) || new Set();
     const nowKept = new Set();
 
@@ -111,7 +120,7 @@
           if (/[-#@/_]/.test(full[pos - 1] || "") || /[-/_]/.test(full[end] || "")) continue;
           // capitalized mid-sentence is usually a name: Joy, Rich, Great Britain
           const capped = m[1][0] !== m[1][0].toLowerCase() && m[1] !== m[1].toUpperCase();
-          if (capped && !/(?:^|[.!?\u2026:"\u201c\n])\s*$/.test(full.slice(0, pos))) continue;
+          if (capped && !/(?:^|[.!?…:"“\n])\s*$/.test(full.slice(0, pos))) continue;
           const before = full.slice(Math.max(0, pos - 40), pos);
           const after = full.slice(end, end + 40);
           // doubled words: "very very happy" shouldn't become "exceedingly very happy"
@@ -153,6 +162,7 @@
         last = m.index + m[1].length;
         lastSwapEnd = nodeOffset + last;
         changed = true;
+        count++;
       }
 
       if (changed) {
@@ -162,9 +172,11 @@
     }
     kept.set(el, nowKept);
     seen.set(el, el.textContent);
-    updateBadge();
+    totalSwaps += count - (swapsIn.get(el) || 0);
+    swapsIn.set(el, count);
   }
 
+  // ---------- badge (running totals, text only touched when it changes) ----------
   let badge;
   function updateBadge() {
     if (!badge) {
@@ -172,23 +184,93 @@
       badge.id = "vocabmaxx-badge";
       document.body.append(badge);
     }
-    const n = document.querySelectorAll(".vocab-swap").length;
-    const tweets = document.querySelectorAll(TWEET_SEL).length;
-    badge.textContent = enabled
-      ? `VocabMaxx: ${n} swaps in ${tweets} tweets`
-      : "VocabMaxx: off";
-  }
-
-  function scan(root) {
-    root.querySelectorAll(TWEET_SEL).forEach(processTweet);
+    const text = enabled ? `VocabMaxx: ${totalSwaps} swaps in ${tweetsSeen} tweets` : "VocabMaxx: off";
+    if (badge.textContent !== text) badge.textContent = text;
   }
 
   function restoreAll() {
     unswap(document);
     seen = new WeakMap();
     kept = new WeakMap();
-    updateBadge();
+    swapsIn = new WeakMap();
+    totalSwaps = 0;
+    tweetsSeen = 0;
   }
+
+  // ---------- batching ----------
+  // The observer only collects work. It runs once per animation frame, with a timer as a
+  // fallback because background tabs pause requestAnimationFrame.
+  const pendingTweets = new Set();
+  const pendingRoots = new Set();
+  let scheduled = false;
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    const timer = setTimeout(flush, 100);
+    requestAnimationFrame(() => { clearTimeout(timer); flush(); });
+  }
+
+  function flush() {
+    if (!scheduled) return;
+    scheduled = false;
+    collect(observer.takeRecords()); // X may have changed more since the observer last ran
+    if (enabled) {
+      for (const root of pendingRoots) {
+        if (root.isConnected) root.querySelectorAll(TWEET_SEL).forEach((t) => pendingTweets.add(t));
+      }
+      for (const el of pendingTweets) processTweet(el);
+    }
+    pendingRoots.clear();
+    pendingTweets.clear();
+    updateBadge();
+    // Everything above ran synchronously, so any records left are from our own swaps.
+    observer.takeRecords();
+  }
+
+  function collect(muts) {
+    for (const m of muts) {
+      for (const n of m.addedNodes) {
+        const parent = n.nodeType === 1 ? n : n.parentElement;
+        if (!parent || parent.closest(OWN_SEL)) continue; // our swap spans, badge, card
+        // covers tweets filled in late and text re-rendered by "Show more"
+        const tweet = parent.closest(TWEET_SEL);
+        if (tweet) pendingTweets.add(tweet);
+        else if (n.nodeType === 1 && n.firstElementChild) pendingRoots.add(n);
+      }
+    }
+  }
+
+  const observer = new MutationObserver((muts) => {
+    collect(muts);
+    if (pendingTweets.size || pendingRoots.size) schedule();
+  });
+
+  function rescan() {
+    pendingRoots.add(document.body);
+    schedule();
+  }
+
+  // ---------- selector health check ----------
+  // If X changes its markup again, swaps silently stop. Warn once in the console when a
+  // timeline has shown no matching tweets for ~8 seconds.
+  let pathSince = location.pathname;
+  let since = Date.now();
+  const healthCheck = setInterval(() => {
+    if (tweetsSeen > 0 || TEST) return clearInterval(healthCheck);
+    if (location.pathname !== pathSince) {
+      pathSince = location.pathname;
+      since = Date.now();
+      return;
+    }
+    if (Date.now() - since < 8000) return;
+    const timeline = location.pathname === "/home" || document.querySelector("article");
+    if (timeline && !document.querySelector(TWEET_SEL)) {
+      console.warn(`[VocabMaxx] No tweets matched "${TWEET_SEL}" after 8 seconds. ` +
+        "X may have changed its markup and the selector in content.js may be outdated.");
+      clearInterval(healthCheck);
+    }
+  }, 2000);
 
   function setHighlight(on) {
     document.documentElement.classList.toggle("vocab-highlight", on);
@@ -197,19 +279,23 @@
   chrome.storage.sync.get({ enabled: true, highlight: true }, (v) => {
     enabled = v.enabled;
     setHighlight(v.highlight);
-    updateBadge();
-    if (enabled) scan(document);
+    observer.observe(document.body, { childList: true, subtree: true });
+    rescan();
   });
 
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.highlight) setHighlight(changes.highlight.newValue);
     if (!changes.enabled) return;
     enabled = changes.enabled.newValue;
-    if (enabled) scan(document);
-    else restoreAll();
+    if (enabled) rescan();
+    else {
+      restoreAll();
+      updateBadge();
+      observer.takeRecords();
+    }
   });
 
-  // hover card: headword, definition, and the word it replaced
+  // ---------- hover card: headword, definition, and the word it replaced ----------
   let card;
   document.addEventListener("mouseover", (e) => {
     const s = e.target.closest?.(".vocab-swap");
@@ -243,17 +329,4 @@
     if (card && e.target.closest?.(".vocab-swap")) card.style.display = "none";
   });
   addEventListener("scroll", () => card && (card.style.display = "none"), { passive: true });
-
-  new MutationObserver((muts) => {
-    for (const m of muts) {
-      for (const n of m.addedNodes) {
-        const parent = n.nodeType === 1 ? n : n.parentElement;
-        if (!parent) continue;
-        // covers tweets filled in late and text re-rendered by "Show more"
-        const tweet = parent.closest(TWEET_SEL);
-        if (tweet) processTweet(tweet);
-        else if (n.nodeType === 1) scan(n);
-      }
-    }
-  }).observe(document.body, { childList: true, subtree: true });
 })();

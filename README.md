@@ -114,22 +114,25 @@ mid-sentence ("Joy") and doubled words ("very very").
 
 ## Tests
 
-No install needed: the tests are plain `node` scripts and a browser page.
-
 ```
-node tests/words.test.js
-node tests/background.test.js
+npm install   # once: installs jsdom, used only by the tests
+npm test
 ```
 
-- `words.test.js` checks the dictionary: at least 300 entries, no duplicate easy words,
-  lowercase letters only, no banned slang words, valid guards.
-- `background.test.js` checks AI mode with a mocked `fetch`: no requests in dictionary
-  mode, strict JSON validation, caching, fallback on errors, and the key never appearing in
-  error messages or logs.
-- Open [`tests/guards.html`](tests/guards.html) in Chrome for the context tests. It swaps
-  every word the guards allow and checks the result against [`tests/cases.js`](tests/cases.js).
-  Some browsers block local scripts on `file://` pages; if so, serve the folder
-  (`python -m http.server`) and open `http://localhost:8000/tests/guards.html`.
+- `tests/words.test.js` checks the dictionary: at least 300 entries, no duplicate easy
+  words, lowercase letters only, no banned slang words, valid guards.
+- `tests/background.test.js` checks AI mode with a mocked `fetch`: no requests in
+  dictionary mode, strict JSON validation, caching, fallback on errors, and the key never
+  appearing in error messages or logs.
+- `tests/guards.test.js` runs every context case in [`tests/cases.js`](tests/cases.js)
+  and checks the hover card's "Bad swap?" link.
+
+The first two need nothing installed: `node tests/words.test.js` works on its own. GitHub
+Actions runs all three on every push and pull request.
+
+To see the context cases in a browser, open [`tests/guards.html`](tests/guards.html). Some
+browsers block local scripts on `file://` pages; if so, serve the folder
+(`python -m http.server`) and open `http://localhost:8000/tests/guards.html`.
 
 Add a case to `tests/cases.js` for every word or guard you add, both where it should swap
 and where it shouldn't.
@@ -138,9 +141,10 @@ and where it shouldn't.
 
 Issues and pull requests are welcome, especially:
 
-- **Bad swaps.** If VocabMaxx turned a tweet into nonsense, open an issue with the tweet
-  text and the swap. These are the most useful reports.
-- **New words.** Follow the rule above, add test cases, and run the tests before opening a PR.
+- **Bad swaps.** If VocabMaxx turned a tweet into nonsense, hover the word and click
+  **Bad swap?**. It opens a GitHub issue with the swap and the tweet text already filled in,
+  for you to check before posting. These are the most useful reports.
+- **New words.** Follow the rule above, add test cases, and run `npm test` before opening a PR.
 - **X markup changes.** X changes its HTML now and then. If swaps stop entirely, check the
   console for a `[VocabMaxx]` warning; the selector lives in `TWEET_SEL` in
   [`content.js`](content.js).

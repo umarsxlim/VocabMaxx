@@ -1,0 +1,45 @@
+name: Bad swap
+description: A swap that changed the meaning, broke the grammar or just reads wrong.
+title: "Bad swap: "
+labels: ["bad-swap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! The "Bad swap?" link in the hover card fills in most of this for you.
+        Check the tweet text below before posting: remove anything you don't want public.
+  - type: input
+    id: swap
+    attributes:
+      label: Swap
+      description: The original word and what VocabMaxx replaced it with.
+      placeholder: "ignored → disregarded"
+    validations:
+      required: true
+  - type: textarea
+    id: tweet
+    attributes:
+      label: Tweet text
+      description: The text around the swap, with the swapped word in [brackets].
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong with it?
+      description: Different meaning, slang, a name, broken grammar...
+      placeholder: '"sick" here means "great", not "ill".'
+  - type: input
+    id: better
+    attributes:
+      label: Better swap (optional)
+      placeholder: Leave empty if the word shouldn't be swapped here at all.
+  - type: input
+    id: source
+    attributes:
+      label: Swap came from
+      description: Dictionary or AI mode.
+  - type: input
+    id: version
+    attributes:
+      label: VocabMaxx version

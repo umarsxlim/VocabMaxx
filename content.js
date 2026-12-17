@@ -193,7 +193,7 @@
           logWord(entry.head, entry.def, m[1]); // new swap, not a re-render of an old one
         }
         nowKept.add(key);
-        swaps.push({ start: pos, end, word: m[1], hard: entry.hard, head: entry.head, def: entry.def });
+        swaps.push({ start: pos, end, word: m[1], hard: entry.hard, head: entry.head, def: entry.def, src: "dictionary" });
         lastSwapEnd = end;
       }
     }
@@ -279,7 +279,7 @@
         if (!best || Math.abs(start - hint) < Math.abs(best.start - hint)) best = { start, end, word: m[0] };
       }
       if (!best) continue;
-      out.push({ ...best, hard: replacement.toLowerCase(), head: replacement.toLowerCase(), def });
+      out.push({ ...best, hard: replacement.toLowerCase(), head: replacement.toLowerCase(), def, src: "ai" });
     }
     return out.sort((a, b) => a.start - b.start);
   }
@@ -317,6 +317,7 @@
         span.dataset.word = s.word;
         span.dataset.head = s.head;
         span.dataset.def = s.def;
+        span.dataset.src = s.src;
         span.textContent = shown;
         frag.append(span);
         last = b;
@@ -514,14 +515,66 @@
     }
   });
 
-  // ---------- hover card: headword, definition, and the word it replaced ----------
+  // ---------- hover card: headword, definition, the word it replaced, and a report link ----------
+  const REPO = "https://github.com/umarsxlim/VocabMaxx";
+  const VERSION = (() => { try { return chrome.runtime.getManifest().version; } catch (e) { return "?"; } })();
   let card;
+  let hideTimer = null;
+
+  function hideCard() {
+    clearTimeout(hideTimer);
+    hideTimer = null;
+    if (card) card.style.display = "none";
+  }
+  // a short delay so the mouse can travel from the word into the card
+  function hideCardSoon() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideCard, 300);
+  }
+
+  // The tweet's original text around one swap, with that swap marked: "...they [ignored] me..."
+  function excerptFor(span) {
+    const tweet = span.closest(TWEET_SEL);
+    if (!tweet) return "";
+    const MARK = "\u0000";
+    const copy = tweet.cloneNode(true);
+    const idx = [...tweet.querySelectorAll(".vocab-swap")].indexOf(span);
+    copy.querySelectorAll(".vocab-swap").forEach((x, i) => x.replaceWith(i === idx ? MARK : x.dataset.original));
+    const text = copy.textContent.replace(/\s+/g, " ");
+    const at = text.indexOf(MARK);
+    if (at < 0) return "";
+    const R = 140; // characters of context on each side
+    let before = text.slice(Math.max(0, at - R), at);
+    let after = text.slice(at + 1, at + 1 + R);
+    if (at > R) before = "\u2026" + before.replace(/^\S*\s/, "");
+    if (at + 1 + R < text.length) after = after.replace(/\s\S*$/, "") + "\u2026";
+    return before + "[" + span.dataset.original + "]" + after;
+  }
+
+  // Opens a pre-filled GitHub issue (template .github/ISSUE_TEMPLATE/bad-swap.yml).
+  // Nothing is sent until the user reviews it and clicks "Create" on GitHub.
+  function reportUrl(span) {
+    const swap = span.dataset.word + " \u2192 " + span.dataset.head;
+    const q = new URLSearchParams({
+      template: "bad-swap.yml",
+      title: "Bad swap: " + swap,
+      swap,
+      tweet: excerptFor(span),
+      source: span.dataset.src === "ai" ? "AI mode" : "Dictionary",
+      version: VERSION,
+    });
+    return REPO + "/issues/new?" + q;
+  }
+
   document.addEventListener("mouseover", (e) => {
+    if (card && card.contains(e.target)) return clearTimeout(hideTimer); // inside the card: keep it
     const s = e.target.closest?.(".vocab-swap");
     if (!s) return;
+    clearTimeout(hideTimer);
     if (!card) {
       card = document.createElement("div");
       card.id = "vocabmaxx-card";
+      card.addEventListener("mouseleave", hideCardSoon);
       document.body.append(card);
     }
     card.replaceChildren();
@@ -531,10 +584,21 @@
     const def = document.createElement("div");
     def.className = "vsc-def";
     def.textContent = s.dataset.def;
-    const orig = document.createElement("div");
+    const foot = document.createElement("div");
+    foot.className = "vsc-foot";
+    const orig = document.createElement("span");
     orig.className = "vsc-orig";
     orig.textContent = "replaced: " + s.dataset.word;
-    card.append(head, def, orig);
+    const report = document.createElement("a");
+    report.className = "vsc-report";
+    report.textContent = "Bad swap?";
+    report.title = "Report this swap on GitHub (you can review it before posting)";
+    report.href = reportUrl(s);
+    report.target = "_blank";
+    report.rel = "noopener noreferrer";
+    report.addEventListener("click", () => setTimeout(hideCard, 0));
+    foot.append(orig, report);
+    card.append(head, def, foot);
 
     const r = s.getBoundingClientRect();
     card.style.display = "block";
@@ -545,7 +609,7 @@
     card.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
   });
   document.addEventListener("mouseout", (e) => {
-    if (card && e.target.closest?.(".vocab-swap")) card.style.display = "none";
+    if (card && e.target.closest?.(".vocab-swap") && !card.contains(e.relatedTarget)) hideCardSoon();
   });
-  addEventListener("scroll", () => card && (card.style.display = "none"), { passive: true });
+  addEventListener("scroll", hideCard, { passive: true });
 })();

@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check manifest.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            if (m.manifest_version !== 3) throw new Error("manifest_version must be 3");
+            const files = [
+              ...Object.values(m.icons || {}),
+              ...Object.values(m.action?.default_icon || {}),
+              m.action?.default_popup,
+              m.background?.service_worker,
+              ...m.content_scripts.flatMap((c) => [...(c.js || []), ...(c.css || [])]),
+            ].filter(Boolean);
+            const missing = files.filter((f) => !fs.existsSync(f));
+            if (missing.length) throw new Error("manifest points at missing files: " + missing.join(", "));
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (pkg.version !== m.version) throw new Error(`package.json ${pkg.version} != manifest.json ${m.version}`);
+            console.log(`manifest.json OK (v${m.version}, ${files.length} files)`);
+          '
+
+      - name: Syntax check
+        run: for f in *.js tests/*.js; do node --check "$f"; done
+
+      - run: npm ci
+
+      - name: Dictionary
+        run: node tests/words.test.js
+
+      - name: AI mode (background worker)
+        run: node tests/background.test.js
+
+      - name: Context guards and report link
+        run: node tests/guards.test.js

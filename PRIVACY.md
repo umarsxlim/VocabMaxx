@@ -29,6 +29,13 @@ If you switch "Swaps come from" to an AI provider and enter your own API key:
 
 Switch back to "Dictionary (offline)" at any time to stop all requests.
 
+## Reporting a bad swap
+
+The "Bad swap?" link in the hover card opens a new GitHub issue in your browser with the
+swap, about 140 characters of the tweet on each side of it, and the extension version
+filled in. Nothing is sent by clicking the link: you see the text on GitHub, can edit or
+delete any of it, and it only becomes a public issue if you click "Create".
+
 ## Stored on your device
 
 All in your browser's extension storage; none of it leaves your device:

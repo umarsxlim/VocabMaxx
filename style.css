@@ -15,11 +15,16 @@
   border: 1px solid #38444d;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   font: 13px/1.4 system-ui, sans-serif;
-  pointer-events: none;
 }
 #vocabmaxx-card .vsc-head { font-weight: 700; font-size: 15px; color: #1d9bf0; }
 #vocabmaxx-card .vsc-def { margin-top: 2px; }
-#vocabmaxx-card .vsc-orig { margin-top: 6px; color: #8b98a5; font-size: 12px; }
+#vocabmaxx-card .vsc-foot {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  margin-top: 6px; font-size: 12px;
+}
+#vocabmaxx-card .vsc-orig { color: #8b98a5; }
+#vocabmaxx-card .vsc-report { color: #8b98a5; text-decoration: none; white-space: nowrap; }
+#vocabmaxx-card .vsc-report:hover { color: #1d9bf0; text-decoration: underline; }
 
 #vocabmaxx-badge {
   display: none;

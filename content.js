@@ -13,6 +13,8 @@
     const v = INTENSITY[level] || INTENSITY.medium;
     SWAP_CHANCE = v.chance;
     MIN_GAP = v.gap;
+    intensityLevel = INTENSITY[level] ? level : "medium";
+    aiMaxSwaps = AI_MAX_SWAPS[intensityLevel];
   }
   const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
@@ -134,40 +136,37 @@
     });
   }
 
-  function processTweet(el) {
-    if (!enabled || !el.isConnected) return;
-    const current = el.textContent;
-    if (!current.trim()) return;             // X may fill the text in a moment later
-    if (seen.get(el) === current) return;    // nothing new since our last pass
-    if (!swapsIn.has(el)) tweetsSeen++;
-    unswap(el);                              // start clean if X kept some of our spans
-    // per-tweet salt from the tweet's opening, which "Show more" doesn't change
-    const salt = el.textContent.slice(0, 40);
-    // original tweet text, lowercased, curly apostrophes straightened (same length)
-    const full = el.textContent.replace(/[‘’]/g, "'").toLowerCase();
+  // Text nodes of a tweet with their offsets in the whole text. Nodes inside links
+  // (@mentions, #hashtags, URLs) are marked so nothing in them is ever swapped.
+  function textNodes(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const out = [];
+    let offset = 0;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      out.push({ node: n, start: offset, end: offset + n.nodeValue.length, link: !!n.parentElement.closest("a") });
+      offset += n.nodeValue.length;
+    }
+    return out;
+  }
 
-    let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
-    let count = 0;
+  // A swap: { start, end, word (as written), hard, head, def, key? } with positions in the tweet text.
+
+  // ---------- dictionary mode ----------
+  function dictionarySwaps(el, text, nodes) {
+    // per-tweet salt from the tweet's opening, which "Show more" doesn't change
+    const salt = text.slice(0, 40);
+    // tweet text lowercased, curly apostrophes straightened (same length)
+    const full = text.replace(/[\u2018\u2019]/g, "'").toLowerCase();
     const prevKeys = kept.get(el) || new Set();
     const nowKept = new Set();
+    const swaps = [];
+    let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
 
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
-
-    let offset = 0; // position of each text node within the whole tweet
-    for (const node of nodes) {
-      const text = node.nodeValue;
-      const nodeOffset = offset;
-      offset += text.length;
-      if (node.parentElement.closest("a")) continue; // skip @mentions, #hashtags, URLs
-
-      const frag = document.createDocumentFragment();
-      let last = 0;
-      let changed = false;
+    for (const { node, start: nodeOffset, link } of nodes) {
+      if (link) continue;
+      const nodeText = node.nodeValue;
       RE.lastIndex = 0;
-
-      for (let m; (m = RE.exec(text)); ) {
+      for (let m; (m = RE.exec(nodeText)); ) {
         const word = m[1].toLowerCase();
         const entry = MAP[word];
         if (!entry) continue;
@@ -179,7 +178,7 @@
           if (/[-#@/_]/.test(full[pos - 1] || "") || /[-/_]/.test(full[end] || "")) continue;
           // capitalized mid-sentence is usually a name: Joy, Rich, Great Britain
           const capped = m[1][0] !== m[1][0].toLowerCase() && m[1] !== m[1].toUpperCase();
-          if (capped && !/(?:^|[.!?…:"“\n])\s*$/.test(full.slice(0, pos))) continue;
+          if (capped && !/(?:^|[.!?\u2026:"\u201c\n])\s*$/.test(full.slice(0, pos))) continue;
           const before = full.slice(Math.max(0, pos - 40), pos);
           const after = full.slice(end, end + 40);
           // doubled words: "very very happy" shouldn't become "exceedingly very happy"
@@ -194,14 +193,115 @@
           logWord(entry.head, entry.def, m[1]); // new swap, not a re-render of an old one
         }
         nowKept.add(key);
-        let before = text.slice(last, m.index);
-        let original = m[1];
-        let shown = matchCase(m[1], entry.hard);
+        swaps.push({ start: pos, end, word: m[1], hard: entry.hard, head: entry.head, def: entry.def });
+        lastSwapEnd = end;
+      }
+    }
+    kept.set(el, nowKept);
+    return swaps;
+  }
+
+  // ---------- AI mode (bring your own key; requests go through background.js) ----------
+  // Per-tweet results are cached by text, so a tweet is sent at most once per page load
+  // (background.js also caches across pages). Anything invalid falls back to the dictionary.
+  let aiMode = false;
+  const AI_MAX_SWAPS = { low: 1, medium: 2, high: 3 };
+  let aiMaxSwaps = AI_MAX_SWAPS.medium;
+  let intensityLevel = "medium";
+  const aiResults = new Map(); // tweet text -> raw swaps from the model ([] = none)
+  const aiFailed = new Set();  // tweet texts the AI couldn't handle: use the dictionary
+  const aiWaiting = new Map(); // tweet text -> Set of elements showing it
+  let aiTimer = null;
+
+  function queueAi(el, text) {
+    let set = aiWaiting.get(text);
+    if (!set) aiWaiting.set(text, (set = new Set()));
+    set.add(el);
+    // send after a short pause in scrolling, or right away once 10 are waiting
+    clearTimeout(aiTimer);
+    if (aiWaiting.size >= 10) sendAi();
+    else aiTimer = setTimeout(sendAi, 600);
+  }
+
+  function sendAi() {
+    clearTimeout(aiTimer);
+    aiTimer = null;
+    const texts = [...aiWaiting.keys()].filter((t) => !aiResults.has(t) && !aiFailed.has(t)).slice(0, 10);
+    if (!texts.length) return;
+    const batch = new Map(texts.map((t) => [t, aiWaiting.get(t)]));
+    texts.forEach((t) => aiWaiting.delete(t));
+    if (aiWaiting.size) aiTimer = setTimeout(sendAi, 600);
+
+    const done = (results) => {
+      for (const [t, els] of batch) {
+        const r = results && results[t];
+        if (Array.isArray(r)) aiResults.set(t, r);
+        else aiFailed.add(t);
+        els.forEach((e) => pendingTweets.add(e));
+      }
+      schedule();
+    };
+    try {
+      chrome.runtime.sendMessage({ type: "vocabmaxx-ai", texts, maxSwaps: aiMaxSwaps }, (res) => {
+        // any problem (no key, network, bad JSON, extension reloaded): dictionary for this batch
+        done(!chrome.runtime.lastError && res && res.results);
+      });
+    } catch (e) {
+      done(null);
+    }
+  }
+
+  const SAFE_WORD = /^[A-Za-z][A-Za-z' -]{0,40}$/;
+
+  // Check every swap the model proposed against the real tweet text. Positions from a model
+  // are only a hint: each swap is moved to the nearest whole-word occurrence of its original
+  // word, or dropped. Nothing goes inside links, overlaps another swap, or exceeds the cap.
+  function aiSwaps(text, nodes, raw) {
+    const out = [];
+    for (const s of raw) {
+      if (out.length >= aiMaxSwaps) break;
+      const original = String(s.original || "").trim();
+      const replacement = String(s.replacement || "").trim();
+      const def = String(s.definition || "").trim();
+      if (!SAFE_WORD.test(original) || !SAFE_WORD.test(replacement)) continue;
+      if (!def || def.length > 200) continue;
+      if (original.toLowerCase() === replacement.toLowerCase()) continue;
+
+      const esc = original.replace(/[-']/g, "\\$&").replace(/ /g, "\\s+");
+      const re = new RegExp("(?<![\\w'#@/-])" + esc + "(?![\\w'/-])", "gi");
+      const hint = Number.isInteger(s.start) ? s.start : 0;
+      let best = null;
+      for (let m; (m = re.exec(text)); ) {
+        const start = m.index, end = start + m[0].length;
+        const node = nodes.find((n) => n.start <= start && end <= n.end);
+        if (!node || node.link) continue; // inside a link or across two elements
+        if (out.some((o) => start < o.end && o.start < end)) continue;
+        if (!best || Math.abs(start - hint) < Math.abs(best.start - hint)) best = { start, end, word: m[0] };
+      }
+      if (!best) continue;
+      out.push({ ...best, hard: replacement.toLowerCase(), head: replacement.toLowerCase(), def });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+
+  // ---------- applying swaps ----------
+  function applySwaps(nodes, swaps) {
+    for (const { node, start, end } of nodes) {
+      const mine = swaps.filter((s) => s.start >= start && s.end <= end);
+      if (!mine.length) continue;
+      const text = node.nodeValue;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      for (const s of mine) {
+        const a = s.start - start, b = s.end - start;
+        let before = text.slice(last, a);
+        let original = s.word;
+        let shown = matchCase(s.word, s.hard);
 
         // keep "a"/"an" correct: "an honest take" -> "a candid take"
         const art = before.match(/\b(an?)(\s+)$/i);
         if (art) {
-          const want = /^[aeiou]/i.test(entry.hard) ? "an" : "a";
+          const want = /^[aeiou]/i.test(s.hard) ? "an" : "a";
           if (art[1].toLowerCase() !== want) {
             const fixed = art[1][0] === "A" ? want[0].toUpperCase() + want.slice(1) : want;
             before = before.slice(0, art.index);
@@ -214,27 +314,56 @@
         const span = document.createElement("span");
         span.className = "vocab-swap";
         span.dataset.original = original;
-        span.dataset.word = m[1];
-        span.dataset.head = entry.head;
-        span.dataset.def = entry.def;
+        span.dataset.word = s.word;
+        span.dataset.head = s.head;
+        span.dataset.def = s.def;
         span.textContent = shown;
         frag.append(span);
-        last = m.index + m[1].length;
-        lastSwapEnd = nodeOffset + last;
-        changed = true;
-        count++;
+        last = b;
       }
-
-      if (changed) {
-        frag.append(text.slice(last));
-        node.replaceWith(frag);
-      }
+      frag.append(text.slice(last));
+      node.replaceWith(frag);
     }
-    kept.set(el, nowKept);
-    seen.set(el, el.textContent);
-    totalSwaps += count - (swapsIn.get(el) || 0);
-    swapsIn.set(el, count);
   }
+
+  let counted = new WeakSet();
+
+  function processTweet(el) {
+    if (!enabled || !el.isConnected) return;
+    const current = el.textContent;
+    if (!current.trim()) return;             // X may fill the text in a moment later
+    if (seen.get(el) === current) return;    // nothing new since our last pass
+    if (!counted.has(el)) {
+      counted.add(el);
+      tweetsSeen++;
+    }
+    unswap(el);                              // start clean if X kept some of our spans
+    const text = el.textContent;
+    const nodes = textNodes(el);
+
+    let swaps;
+    if (aiMode && !TEST && !aiFailed.has(text)) {
+      const raw = aiResults.get(text);
+      if (!raw) {
+        seen.delete(el);
+        queueAi(el, text);                   // shown unchanged until the answer arrives
+        return;
+      }
+      swaps = aiSwaps(text, nodes, raw);
+      if (!aiShown.has(text)) {              // log each AI swap once per page, like new dictionary swaps
+        aiShown.add(text);
+        swaps.forEach((s) => logWord(s.head, s.def, s.word));
+      }
+    } else {
+      swaps = dictionarySwaps(el, text, nodes);
+    }
+
+    applySwaps(nodes, swaps);
+    seen.set(el, el.textContent);
+    totalSwaps += swaps.length - (swapsIn.get(el) || 0);
+    swapsIn.set(el, swaps.length);
+  }
+  const aiShown = new Set();
 
   // ---------- badge (running totals, text only touched when it changes) ----------
   let badge;
@@ -253,9 +382,11 @@
     seen = new WeakMap();
     kept = new WeakMap();
     swapsIn = new WeakMap();
+    counted = new WeakSet();
     totalSwaps = 0;
     tweetsSeen = 0;
     recent.clear();
+    aiShown.clear();
   }
 
   // ---------- batching ----------
@@ -342,11 +473,26 @@
     root.classList.toggle("vocab-highlight", v.highlight);
     root.classList.toggle("vocabmaxx-show-badge", v.badge);
     setIntensity(v.intensity);
-    observer.observe(document.body, { childList: true, subtree: true });
-    rescan();
+    // AI mode is read from storage.local (with the key, which this script never reads)
+    const start = (l) => {
+      aiMode = !!l && l.aiProvider !== "dictionary";
+      observer.observe(document.body, { childList: true, subtree: true });
+      rescan();
+    };
+    if (chrome.storage.local) chrome.storage.local.get({ aiProvider: "dictionary" }, start);
+    else start(null); // test pages that only stub storage.sync
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && (changes.aiProvider || changes.aiConfigAt)) {
+      if (changes.aiProvider) aiMode = changes.aiProvider.newValue !== "dictionary";
+      aiResults.clear();
+      aiFailed.clear();
+      if (enabled) {
+        restoreAll();
+        rescan();
+      }
+    }
     if (area !== "sync") return;
     if (changes.highlight) root.classList.toggle("vocab-highlight", changes.highlight.newValue);
     if (changes.badge) root.classList.toggle("vocabmaxx-show-badge", changes.badge.newValue);

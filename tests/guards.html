@@ -15,7 +15,7 @@ for (const [t] of CASES) {
 }
 document.documentElement.classList.add("vocab-highlight");
 window.VOCABMAXX_TEST = true;
-window.chrome = { storage: { sync: { get: (d, cb) => cb(d) }, onChanged: { addListener() {} } } };
+window.chrome = { storage: { sync: { get: (d, cb) => cb(d) }, local: { get: (d, cb) => cb(d), set() {} }, onChanged: { addListener() {} } } };
 </script>
 <script src="../words.js"></script><script src="../content.js"></script>
 <script>

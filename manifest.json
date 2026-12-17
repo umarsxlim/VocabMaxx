@@ -3,13 +3,38 @@
   "name": "VocabMaxx",
   "version": "0.3.0",
   "description": "Swaps words in tweets for harder synonyms so you build vocab while you scroll. Hover a swapped word for its definition.",
-  "permissions": ["storage"],
-  "action": { "default_popup": "popup.html", "default_title": "VocabMaxx" },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.anthropic.com/*",
+    "https://api.openai.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "VocabMaxx"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://x.com/*", "https://twitter.com/*"],
-      "js": ["words.js", "content.js"],
-      "css": ["style.css"],
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "words.js",
+        "content.js"
+      ],
+      "css": [
+        "style.css"
+      ],
       "run_at": "document_idle"
     }
   ]

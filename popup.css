@@ -104,3 +104,10 @@ button.danger { color: var(--danger); }
 .log-def { font-size: 12px; margin-top: 2px; }
 #log-list::-webkit-scrollbar { width: 6px; }
 #log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* AI settings */
+#ai-section { padding-top: 6px; padding-bottom: 6px; }
+#ai-section .actions { cursor: default; border-top: none; }
+#ai-status { margin: 0; }
+#ai-status.ok { color: #00ba7c; }
+#ai-status.bad { color: var(--danger); }

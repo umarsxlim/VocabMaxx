@@ -67,3 +67,89 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[LOG_KEY]) renderLog(changes[LOG_KEY].newValue);
 });
 logClear.addEventListener("click", () => chrome.storage.local.remove(LOG_KEY, () => renderLog({})));
+
+// ---------- AI mode (chrome.storage.local only: the key is never synced) ----------
+const AI_DEFAULTS = { aiProvider: "dictionary", aiKey: "", aiModel: "", aiEndpoint: "", aiStatus: null };
+const MODEL_HINT = { anthropic: "claude-opus-5-5", openai: "your provider's model name" };
+const OPENAI_BASE = "https://api.openai.com/v1";
+const ai = {
+  provider: document.getElementById("ai-provider"),
+  fields: document.getElementById("ai-fields"),
+  endpointField: document.getElementById("ai-endpoint-field"),
+  endpoint: document.getElementById("ai-endpoint"),
+  model: document.getElementById("ai-model"),
+  key: document.getElementById("ai-key"),
+  save: document.getElementById("ai-save"),
+  status: document.getElementById("ai-status"),
+};
+
+function showStatus(text, cls) {
+  ai.status.textContent = text;
+  ai.status.className = "hint " + (cls || "");
+}
+
+function showFields() {
+  const p = ai.provider.value;
+  ai.fields.hidden = p === "dictionary";
+  ai.endpointField.hidden = p !== "openai";
+  ai.model.placeholder = MODEL_HINT[p] || "";
+}
+
+chrome.storage.local.get(AI_DEFAULTS, (v) => {
+  ai.provider.value = v.aiProvider;
+  ai.model.value = v.aiModel;
+  ai.endpoint.value = v.aiEndpoint;
+  // The saved key is never put back into the page; an empty field keeps it.
+  ai.key.placeholder = v.aiKey ? "saved (type to replace)" : "paste your key";
+  showFields();
+  if (v.aiProvider !== "dictionary" && v.aiStatus) {
+    showStatus(v.aiStatus.ok ? "Working" : "Error: " + v.aiStatus.message + " (using dictionary)", v.aiStatus.ok ? "ok" : "bad");
+  } else if (v.aiProvider === "dictionary") {
+    showStatus("Offline: no network requests");
+  }
+});
+ai.provider.addEventListener("change", showFields);
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.aiStatus && changes.aiStatus.newValue && ai.provider.value !== "dictionary") {
+    const st = changes.aiStatus.newValue;
+    showStatus(st.ok ? "Working" : "Error: " + st.message + " (using dictionary)", st.ok ? "ok" : "bad");
+  }
+});
+
+ai.save.addEventListener("click", async () => {
+  const provider = ai.provider.value;
+  const update = { aiProvider: provider, aiConfigAt: Date.now(), aiStatus: null };
+
+  if (provider !== "dictionary") {
+    const typed = ai.key.value.trim();
+    const { aiKey } = await chrome.storage.local.get({ aiKey: "" });
+    if (!typed && !aiKey) return showStatus("Paste your API key first.", "bad");
+    if (typed) update.aiKey = typed;
+    update.aiModel = ai.model.value.trim();
+    if (provider === "openai") {
+      if (!update.aiModel) return showStatus("Enter a model name.", "bad");
+      let url;
+      try {
+        url = new URL(ai.endpoint.value.trim() || OPENAI_BASE);
+      } catch (e) {
+        return showStatus("That base URL isn't valid.", "bad");
+      }
+      const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+      if (url.protocol !== "https:" && !(local && url.protocol === "http:")) {
+        return showStatus("Use an https:// URL.", "bad");
+      }
+      update.aiEndpoint = url.href.replace(/\/+$/, "");
+      // A custom endpoint needs its own host permission, asked for here and only here.
+      if (url.origin !== new URL(OPENAI_BASE).origin) {
+        const granted = await chrome.permissions.request({ origins: [url.origin + "/*"] });
+        if (!granted) return showStatus("Permission for that host was declined.", "bad");
+      }
+    }
+  }
+
+  await chrome.storage.local.set(update);
+  ai.key.value = "";
+  ai.key.placeholder = update.aiKey || provider !== "dictionary" ? "saved (type to replace)" : "paste your key";
+  showStatus(provider === "dictionary" ? "Offline: no network requests" : "Saved. Scroll X to try it.", "ok");
+});

@@ -4,6 +4,21 @@
   const MIN_GAP = 45;       // min characters between swaps, so they spread through long tweets
   const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
+  // The fixture page sets this to swap every word that passes the context guards.
+  // Content scripts can't see page variables on x.com, so it has no effect there.
+  const TEST = window.VOCABMAXX_TEST === true;
+
+  // Context guards from words.js. Each is a RegExp or a list of them: notBefore/notAfter
+  // veto a swap; onlyBefore/onlyAfter, if present, must match (either one is enough).
+  // "before"/"after" are ~40 lowercase characters on each side of the word.
+  const anyMatch = (r, s) => !!r && [].concat(r).some((x) => x.test(s));
+  function contextOk(c, before, after) {
+    if (!c) return true;
+    if (anyMatch(c.notBefore, before) || anyMatch(c.notAfter, after)) return false;
+    if (c.onlyBefore || c.onlyAfter) return anyMatch(c.onlyBefore, before) || anyMatch(c.onlyAfter, after);
+    return true;
+  }
+
   // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
   const TWEET_SEL = 'article [id$="-text"], [data-testid="tweetText"]';
 
@@ -61,6 +76,8 @@
     unswap(el);                              // start clean if X kept some of our spans
     // per-tweet salt from the tweet's opening, which "Show more" doesn't change
     const salt = el.textContent.slice(0, 40);
+    // original tweet text, lowercased, curly apostrophes straightened (same length)
+    const full = el.textContent.replace(/[\u2018\u2019]/g, "'").toLowerCase();
 
     let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
     const prevKeys = kept.get(el) || new Set();
@@ -86,12 +103,26 @@
         const word = m[1].toLowerCase();
         const entry = MAP[word];
         if (!entry) continue;
-        const key = word + ":" + (nodeOffset + m.index);
+        const pos = nodeOffset + m.index;
+        const end = pos + m[1].length;
+        const key = word + ":" + pos;
         if (!prevKeys.has(key)) {
-          if (nodeOffset + m.index - lastSwapEnd < MIN_GAP) continue;
-          const chance = SWAP_CHANCE * 0.5 ** recentCount(entry.head);
-          if (hash01(salt + key) > chance) continue;
-          recent.get(entry.head).push(Date.now());
+          // part of a compound or tag: self-important, world-famous, #happy, crowd_funded
+          if (/[-#@/_]/.test(full[pos - 1] || "") || /[-/_]/.test(full[end] || "")) continue;
+          // capitalized mid-sentence is usually a name: Joy, Rich, Great Britain
+          const capped = m[1][0] !== m[1][0].toLowerCase() && m[1] !== m[1].toUpperCase();
+          if (capped && !/(?:^|[.!?\u2026:"\u201c\n])\s*$/.test(full.slice(0, pos))) continue;
+          const before = full.slice(Math.max(0, pos - 40), pos);
+          const after = full.slice(end, end + 40);
+          // doubled words: "very very happy" shouldn't become "exceedingly very happy"
+          if ((/(\w+)\s+$/.exec(before) || [])[1] === word || (/^\s+(\w+)/.exec(after) || [])[1] === word) continue;
+          if (!contextOk(entry.ctx, before, after)) continue;
+          if (!TEST) {
+            if (pos - lastSwapEnd < MIN_GAP) continue;
+            const chance = SWAP_CHANCE * 0.5 ** recentCount(entry.head);
+            if (hash01(salt + key) > chance) continue;
+            recent.get(entry.head).push(Date.now());
+          }
         }
         nowKept.add(key);
         let before = text.slice(last, m.index);

@@ -17,10 +17,23 @@ After pulling changes, click the reload icon on VocabMaxx in `chrome://extension
 
 ## Adding words
 
-Edit [`words.js`](words.js). Each entry is a definition plus the word forms to swap:
+Edit [`words.js`](words.js). Each entry is a definition, the word forms to swap, and optional context guards:
 
 ```js
-["to put right; to fix", { fix: "rectify", fixed: "rectified", fixing: "rectifying" }],
+["wealthy", { rich: "affluent" }, {
+  notBefore: B("that'?s", "get"),        // skip "that's rich", "get rich"
+  notAfter: A("in", "text", "flavor"),   // skip "rich in protein", "rich text"
+}],
 ```
 
-The hard word must drop into the sentence with the same meaning and grammar. Skip words with several meanings ("like", "kind", "right") and function words ("because", "so").
+**The rule:** the hard word must drop into the sentence with the same meaning and grammar. Most English words have a second meaning, so check yours in a few real tweets:
+
+- If the other meaning shows up now and then, add a guard. `notBefore` / `notAfter` skip the swap; `onlyBefore` / `onlyAfter` allow it only in that context.
+- If the other meaning is common ("funny" = amusing *or* odd, "no problem", "great"), leave the word out.
+- List every verb form (`fix`, `fixes`, `fixed`, `fixing`) so grammar stays intact.
+
+The extension also skips hyphenated compounds ("self-important"), names capitalized mid-sentence ("Joy"), and doubled words ("very very").
+
+## Tests
+
+Open [`tests/guards.html`](tests/guards.html) in Chrome. It swaps every word the guards allow and checks the result against [`tests/cases.js`](tests/cases.js). Add a case for each word or guard you add, both where it should swap and where it shouldn't.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VocabMaxx",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Swaps words in tweets for harder synonyms so you build vocab while you scroll. Hover a swapped word for its definition.",
   "permissions": ["storage"],
   "action": { "default_popup": "popup.html", "default_title": "VocabMaxx" },

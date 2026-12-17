@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- Open this file in Chrome (double-click works). It swaps every word the context
+     guards allow, with no randomness, and checks the result against cases.js. -->
+<html><head><meta charset="utf-8"><title>VocabMaxx guard tests</title><link rel="stylesheet" href="../style.css">
+<style>body{background:#000;color:#e7e9ea;font:15px system-ui;padding:20px;max-width:760px}
+article{padding:6px 0;border-bottom:1px solid #222}.fail{background:#3a0d0d}#summary{font-size:18px;font-weight:700;margin-bottom:12px}
+.why{color:#f4212e;font-size:12px}</style></head>
+<body class="vocab-highlight"><div id="summary">running…</div><div id="feed"></div>
+<script src="cases.js"></script>
+<script>
+for (const [t] of CASES) {
+  const a = document.createElement("article"), s = document.createElement("span"), i = document.createElement("span");
+  s.id = "_R_test_-text"; i.textContent = t; s.append(i); a.append(s);
+  document.getElementById("feed").append(a);
+}
+document.documentElement.classList.add("vocab-highlight");
+window.VOCABMAXX_TEST = true;
+window.chrome = { storage: { sync: { get: (d, cb) => cb(d) }, onChanged: { addListener() {} } } };
+</script>
+<script src="../words.js"></script><script src="../content.js"></script>
+<script>
+setTimeout(() => {
+  let failed = 0;
+  document.querySelectorAll("#feed article").forEach((a, i) => {
+    const got = [...a.querySelectorAll(".vocab-swap")].map((s) => s.dataset.word.toLowerCase()).sort();
+    const want = [...CASES[i][1]].sort();
+    if (got.join() !== want.join()) {
+      failed++;
+      a.classList.add("fail");
+      const why = document.createElement("div");
+      why.className = "why";
+      why.textContent = `expected [${want}] got [${got}]`;
+      a.append(why);
+    }
+  });
+  const sum = document.getElementById("summary");
+  sum.textContent = failed ? `${failed} of ${CASES.length} failed` : `all ${CASES.length} passed`;
+  sum.style.color = failed ? "#f4212e" : "#00ba7c";
+}, 300);
+</script>
+</body></html>

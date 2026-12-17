@@ -35,7 +35,7 @@
   pointer-events: none;
 }
 
-html.vocab-highlight #vocabmaxx-badge {
+html.vocabmaxx-show-badge #vocabmaxx-badge {
   display: block;
 }
 

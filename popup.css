@@ -1,0 +1,95 @@
+/* Same palette as the hover card on x.com (dim theme). */
+:root {
+  --bg: #15202b;
+  --panel: #192734;
+  --border: #38444d;
+  --text: #e7e9ea;
+  --muted: #8b98a5;
+  --accent: #1d9bf0;
+  --danger: #f4212e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 320px;
+  margin: 0;
+  padding: 14px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.logo {
+  width: 36px; height: 36px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff; font-weight: 800; font-size: 20px;
+}
+h1 { margin: 0; font-size: 16px; font-weight: 800; }
+.sub { margin: 0; color: var(--muted); font-size: 12px; }
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px 12px;
+  margin-bottom: 10px;
+}
+section h2 { font-size: 13px; margin: 8px 0 4px; font-weight: 700; }
+
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.row + .row { border-top: 1px solid var(--border); }
+.value { color: var(--accent); font-weight: 600; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+
+/* toggle switch */
+.switch {
+  appearance: none; -webkit-appearance: none;
+  width: 36px; height: 20px; flex: none;
+  border-radius: 999px;
+  background: var(--border);
+  position: relative; cursor: pointer;
+  transition: background 0.15s;
+  margin: 0;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* intensity slider */
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+.ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; padding-bottom: 8px; }
+
+/* inputs and buttons (AI settings, word log) */
+select, input[type="text"], input[type="password"], input[type="url"] {
+  width: 100%;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 9px; font: inherit; font-size: 13px;
+}
+select:focus, input:focus { outline: none; border-color: var(--accent); }
+.field { margin: 8px 0; }
+.field label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+
+button {
+  background: transparent; color: var(--accent);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 700;
+  cursor: pointer;
+}
+button:hover { background: rgba(29, 155, 240, 0.1); }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.danger { color: var(--danger); }

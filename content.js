@@ -1,7 +1,19 @@
 (() => {
   const MAP = window.VOCAB_MAP;
-  const SWAP_CHANCE = 0.6;   // share of eligible words that get swapped
-  const MIN_GAP = 45;       // min characters between swaps, so they spread through long tweets
+  // Swap intensity from the popup: share of eligible words swapped, and the minimum number of
+  // characters between swaps (so they spread through long tweets).
+  const INTENSITY = {
+    low: { chance: 0.3, gap: 90 },
+    medium: { chance: 0.6, gap: 45 },
+    high: { chance: 0.9, gap: 20 },
+  };
+  let SWAP_CHANCE = INTENSITY.medium.chance;
+  let MIN_GAP = INTENSITY.medium.gap;
+  function setIntensity(level) {
+    const v = INTENSITY[level] || INTENSITY.medium;
+    SWAP_CHANCE = v.chance;
+    MIN_GAP = v.gap;
+  }
   const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
   // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
@@ -195,6 +207,7 @@
     swapsIn = new WeakMap();
     totalSwaps = 0;
     tweetsSeen = 0;
+    recent.clear();
   }
 
   // ---------- batching ----------
@@ -272,26 +285,38 @@
     }
   }, 2000);
 
-  function setHighlight(on) {
-    document.documentElement.classList.toggle("vocab-highlight", on);
-  }
+  // ---------- settings (popup) ----------
+  const DEFAULTS = { enabled: true, highlight: true, badge: false, intensity: "medium" };
+  const root = document.documentElement;
 
-  chrome.storage.sync.get({ enabled: true, highlight: true }, (v) => {
+  chrome.storage.sync.get(DEFAULTS, (v) => {
     enabled = v.enabled;
-    setHighlight(v.highlight);
+    root.classList.toggle("vocab-highlight", v.highlight);
+    root.classList.toggle("vocabmaxx-show-badge", v.badge);
+    setIntensity(v.intensity);
     observer.observe(document.body, { childList: true, subtree: true });
     rescan();
   });
 
-  chrome.storage.onChanged.addListener((changes) => {
-    if (changes.highlight) setHighlight(changes.highlight.newValue);
-    if (!changes.enabled) return;
-    enabled = changes.enabled.newValue;
-    if (enabled) rescan();
-    else {
-      restoreAll();
-      updateBadge();
-      observer.takeRecords();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "sync") return;
+    if (changes.highlight) root.classList.toggle("vocab-highlight", changes.highlight.newValue);
+    if (changes.badge) root.classList.toggle("vocabmaxx-show-badge", changes.badge.newValue);
+    if (changes.intensity) {
+      setIntensity(changes.intensity.newValue);
+      if (enabled) {
+        restoreAll(); // re-swap open tweets at the new intensity, no reload needed
+        rescan();
+      }
+    }
+    if (changes.enabled) {
+      enabled = changes.enabled.newValue;
+      if (enabled) rescan();
+      else {
+        restoreAll();
+        updateBadge();
+        observer.takeRecords();
+      }
     }
   });
 

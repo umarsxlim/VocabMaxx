@@ -2,6 +2,7 @@
   const MAP = window.VOCAB_MAP;
   const SWAP_CHANCE = 0.6;   // share of eligible words that get swapped
   const MIN_GAP = 45;       // min characters between swaps, so they spread through long tweets
+  const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
   // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
   const TWEET_SEL = 'article [id$="-text"], [data-testid="tweetText"]';
@@ -11,6 +12,20 @@
   // The text each tweet had right after we processed it. X re-renders the spans inside
   // the same element (e.g. on "Show more"), so a changed text means "process again".
   let seen = new WeakMap();
+
+  // Swap keys ("word:position") each tweet got last time, so a re-render brings back
+  // exactly those swaps without spending the words' cooldown again.
+  let kept = new WeakMap();
+
+  // headword -> timestamps of recent swaps. Common words ("understand") would otherwise
+  // vanish from the feed entirely; this makes them show up swapped only now and then.
+  const recent = new Map();
+  function recentCount(head) {
+    const now = Date.now();
+    const times = (recent.get(head) || []).filter((t) => now - t < COOLDOWN_MS);
+    recent.set(head, times);
+    return times.length;
+  }
 
   const keys = Object.keys(MAP).filter((k) => /^[a-z]+$/.test(k));
   const RE = new RegExp("\\b(" + keys.join("|") + ")\\b", "gi");
@@ -44,8 +59,12 @@
     if (!current.trim()) return;             // X may fill the text in a moment later
     if (seen.get(el) === current) return;    // nothing new since our last pass
     unswap(el);                              // start clean if X kept some of our spans
+    // per-tweet salt from the tweet's opening, which "Show more" doesn't change
+    const salt = el.textContent.slice(0, 40);
 
     let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
+    const prevKeys = kept.get(el) || new Set();
+    const nowKept = new Set();
 
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -65,10 +84,16 @@
 
       for (let m; (m = RE.exec(text)); ) {
         const word = m[1].toLowerCase();
-        if (nodeOffset + m.index - lastSwapEnd < MIN_GAP) continue;
-        if (hash01(word + ":" + (nodeOffset + m.index)) > SWAP_CHANCE) continue;
         const entry = MAP[word];
         if (!entry) continue;
+        const key = word + ":" + (nodeOffset + m.index);
+        if (!prevKeys.has(key)) {
+          if (nodeOffset + m.index - lastSwapEnd < MIN_GAP) continue;
+          const chance = SWAP_CHANCE * 0.5 ** recentCount(entry.head);
+          if (hash01(salt + key) > chance) continue;
+          recent.get(entry.head).push(Date.now());
+        }
+        nowKept.add(key);
         let before = text.slice(last, m.index);
         let original = m[1];
         let shown = matchCase(m[1], entry.hard);
@@ -104,6 +129,7 @@
         node.replaceWith(frag);
       }
     }
+    kept.set(el, nowKept);
     seen.set(el, el.textContent);
     updateBadge();
   }
@@ -129,6 +155,7 @@
   function restoreAll() {
     unswap(document);
     seen = new WeakMap();
+    kept = new WeakMap();
     updateBadge();
   }
 

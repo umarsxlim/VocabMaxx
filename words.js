@@ -67,7 +67,7 @@
     ["to agree", { agree: "concur", agrees: "concurs", agreed: "concurred" }],
     ["to make clear; to explain", { explain: "elucidate", explains: "elucidates", explained: "elucidated", explaining: "elucidating" }],
     ["to make better", { improve: "ameliorate", improves: "ameliorates", improved: "ameliorated" }],
-    ["to understand (something difficult)", { understand: "fathom" }],
+    ["to grasp the meaning of", { understand: "comprehend", understands: "comprehends" }],
     ["to criticize severely", { criticize: "castigate", criticized: "castigated", criticizing: "castigating", criticise: "castigate", criticised: "castigated" }],
     ["to steal", { steal: "purloin", steals: "purloins", stole: "purloined", stolen: "purloined" }],
     ["to pretend", { pretend: "feign", pretends: "feigns", pretended: "feigned", pretending: "feigning" }],

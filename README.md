@@ -1,39 +1,152 @@
 # VocabMaxx
 
-A Chrome extension that swaps everyday words in tweets on X for harder synonyms, so you build your vocabulary while you scroll.
+**Stop brainrotting. Start vocabmaxxing.**
 
-- "an honest mistake" becomes "a candid blunder"
-- hover a swapped word to see its definition and the word it replaced
-- swapped words can be highlighted in blue, with a counter badge in the corner
-- toggle everything from the toolbar popup
+![VocabMaxx swapping words on X](docs/demo.gif)
+
+VocabMaxx is a Chrome extension that swaps everyday words in tweets on X for harder
+synonyms, so you build your vocabulary while you scroll. Hover any swapped word to see what
+it means and which word it replaced.
+
+> "the crowd was rowdy and they ignored me" → "the throng was boisterous and they disregarded me"
+
+## Features
+
+- **Context-aware swaps.** 319 hand-checked dictionary entries with guards that skip the
+  word when it means something else ("big fan", "that's insane", "happy birthday" stay as
+  they are).
+- **Hover for the definition**, plus the original word.
+- **Spread out, not overwhelming.** Swaps are spaced through long tweets, and words you've
+  seen recently get swapped less often, so common words don't vanish from your feed.
+- **Swap intensity** slider: Low, Medium or High, applied live.
+- **Words you've seen**: the popup keeps a list of every word you've come across (up to 500),
+  with definitions.
+- **Optional AI mode**: bring your own Anthropic or OpenAI-compatible API key for swaps
+  picked by a model that reads the whole tweet. The dictionary stays the default and works
+  offline.
+- **Blue highlight** and a **counter badge**, each with its own switch.
+- Leaves your compose box, @mentions, #hashtags and links alone. Works with "Show more" and
+  infinite scroll.
 
 ## Install
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick this folder.
-3. Open x.com.
+VocabMaxx isn't on the Chrome Web Store yet, so you load it from this repo:
 
-After pulling changes, click the reload icon on VocabMaxx in `chrome://extensions` and refresh x.com.
+1. Download this repo (**Code → Download ZIP**, then unzip it) or `git clone` it.
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the VocabMaxx folder.
+4. Open [x.com](https://x.com) and scroll. Click the VocabMaxx icon in the toolbar for
+   settings.
+
+After pulling changes, click the reload icon on VocabMaxx in `chrome://extensions` and
+refresh x.com.
+
+## AI mode (optional)
+
+In the popup, set **Swaps come from** to:
+
+- **AI: Anthropic**: paste an Anthropic API key. The model defaults to `claude-opus-5-5`;
+  type another model name to change it.
+- **AI: OpenAI-compatible**: paste a key, a model name and, for anything other than OpenAI
+  itself, the API base URL (for example a local server or another provider with an
+  OpenAI-compatible `/chat/completions` endpoint). A custom URL asks for permission to reach
+  that host when you save.
+
+How it works:
+
+1. As tweets appear, their text is collected and sent in batches of up to 10 (at most the
+   first 2,000 characters of each) to the provider you chose.
+2. The model answers with JSON: which word to swap, where it is, the harder word and a short
+   definition.
+3. The extension checks every swap against the real tweet before showing it. Anything that
+   doesn't match exactly, sits inside a link or looks unsafe is dropped.
+4. Results are cached on your device by tweet text, so a tweet is never sent twice.
+5. If anything goes wrong (no key, a bad key, network trouble, an invalid answer), those
+   tweets fall back to the dictionary, and calls pause for a while so a bad key doesn't
+   fire a request on every scroll. The popup shows the last error.
+
+**What is sent and where:** only tweet text you scroll past, only to the provider you picked.
+Your API key stays in `chrome.storage.local` on your device. It is never synced, never
+logged, and only sent to that provider. Using AI mode costs whatever your provider charges
+for the tokens. Dictionary mode makes no network requests at all. Details in
+[PRIVACY.md](PRIVACY.md).
 
 ## Adding words
 
-Edit [`words.js`](words.js). Each entry is a definition, the word forms to swap, and optional context guards:
+Edit [`words.js`](words.js). Most entries use one of two helpers that also generate the
+regular inflected forms:
 
 ```js
-["wealthy", { rich: "affluent" }, {
-  notBefore: B("that'?s", "get"),        // skip "that's rich", "get rich"
-  notAfter: A("in", "text", "flavor"),   // skip "rich in protein", "rich text"
-}],
+// verbs: ignore/ignores/ignored/ignoring -> disregard/disregards/disregarded/disregarding
+V("to pay no attention to", "ignore", "disregard"),
+
+// nouns: liar/liars -> prevaricator/prevaricators
+N("a person who tells lies", "liar", "prevaricator"),
 ```
 
-**The rule:** the hard word must drop into the sentence with the same meaning and grammar. Most English words have a second meaning, so check yours in a few real tweets:
+The helpers only generate forms when both words follow regular spelling rules. Irregular
+words ("stole", "hid") and words that double a consonant are listed by hand:
 
-- If the other meaning shows up now and then, add a guard. `notBefore` / `notAfter` skip the swap; `onlyBefore` / `onlyAfter` allow it only in that context.
-- If the other meaning is common ("funny" = amusing *or* odd, "no problem", "great"), leave the word out.
-- List every verb form (`fix`, `fixes`, `fixed`, `fixing`) so grammar stays intact.
+```js
+["to steal", { steal: "purloin", steals: "purloins", stole: "purloined", stolen: "purloined" }],
+```
 
-The extension also skips hyphenated compounds ("self-important"), names capitalized mid-sentence ("Joy"), and doubled words ("very very").
+Context guards skip a swap where the word means something else. `notBefore` / `notAfter`
+block the swap; `onlyBefore` / `onlyAfter` allow it only in that context. Each one tests
+~40 characters on either side of the word:
+
+```js
+["eager to know or learn", { curious: "inquisitive" }, {
+  // "a curious feature" means strange, so only swap "I'm curious" / "curious about"
+  onlyBefore: B("i'?m", "so", "really"),
+  onlyAfter: A("about", "if", "why"),
+}],
+V("to irritate", "annoy", "vex", null, null, { no: ["ing"] }), // skip a generated form
+```
+
+**The rule:** the hard word must drop into the sentence with the same meaning and grammar.
+Most English words have a second meaning, so check yours against a few real tweets. If the
+other meaning shows up now and then, add a guard. If it's common, or the word is slang on X
+("insane", "funny", "ate"), leave it out.
+
+The extension also skips hyphenated compounds ("self-important"), names capitalized
+mid-sentence ("Joy") and doubled words ("very very").
 
 ## Tests
 
-Open [`tests/guards.html`](tests/guards.html) in Chrome. It swaps every word the guards allow and checks the result against [`tests/cases.js`](tests/cases.js). Add a case for each word or guard you add, both where it should swap and where it shouldn't.
+No install needed: the tests are plain `node` scripts and a browser page.
+
+```
+node tests/words.test.js
+node tests/background.test.js
+```
+
+- `words.test.js` checks the dictionary: at least 300 entries, no duplicate easy words,
+  lowercase letters only, no banned slang words, valid guards.
+- `background.test.js` checks AI mode with a mocked `fetch`: no requests in dictionary
+  mode, strict JSON validation, caching, fallback on errors, and the key never appearing in
+  error messages or logs.
+- Open [`tests/guards.html`](tests/guards.html) in Chrome for the context tests. It swaps
+  every word the guards allow and checks the result against [`tests/cases.js`](tests/cases.js).
+  Some browsers block local scripts on `file://` pages; if so, serve the folder
+  (`python -m http.server`) and open `http://localhost:8000/tests/guards.html`.
+
+Add a case to `tests/cases.js` for every word or guard you add, both where it should swap
+and where it shouldn't.
+
+## Contributing
+
+Issues and pull requests are welcome, especially:
+
+- **Bad swaps.** If VocabMaxx turned a tweet into nonsense, open an issue with the tweet
+  text and the swap. These are the most useful reports.
+- **New words.** Follow the rule above, add test cases, and run the tests before opening a PR.
+- **X markup changes.** X changes its HTML now and then. If swaps stop entirely, check the
+  console for a `[VocabMaxx]` warning; the selector lives in `TWEET_SEL` in
+  [`content.js`](content.js).
+
+Please keep the extension dependency-free and the dictionary mode fully offline.
+
+## License
+
+[MIT](LICENSE) © 2026 Umar Salim

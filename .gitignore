@@ -1,0 +1,20 @@
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Packaged builds for the Chrome Web Store
+*.zip
+*.crx
+*.pem
+
+# Node (only used to run the tests; nothing to install)
+node_modules/
+npm-debug.log*
+
+# Local secrets, just in case
+.env
+*.key

@@ -1,0 +1,45 @@
+.vocab-swap {
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
+}
+
+#vocabmaxx-card {
+  display: none;
+  position: fixed;
+  z-index: 2147483647;
+  max-width: 280px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #15202b;
+  color: #e7e9ea;
+  border: 1px solid #38444d;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  font: 13px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+#vocabmaxx-card .vsc-head { font-weight: 700; font-size: 15px; color: #1d9bf0; }
+#vocabmaxx-card .vsc-def { margin-top: 2px; }
+#vocabmaxx-card .vsc-orig { margin-top: 6px; color: #8b98a5; font-size: 12px; }
+
+#vocabmaxx-badge {
+  display: none;
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  z-index: 2147483647;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #1d9bf0;
+  color: #fff;
+  font: 600 12px system-ui, sans-serif;
+  pointer-events: none;
+}
+
+html.vocab-highlight #vocabmaxx-badge {
+  display: block;
+}
+
+html.vocab-highlight .vocab-swap {
+  color: #1d9bf0 !important;
+  border-bottom-color: #1d9bf0;
+}

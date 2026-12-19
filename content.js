@@ -213,6 +213,7 @@
               (full[pos - 1] === "." && /[a-z0-9]/.test(full[pos - 2] || ""))) continue;
           // capitalized mid-sentence is usually a name: Joy, Rich, Great Britain
           const capped = m[1][0] !== m[1][0].toLowerCase() && m[1] !== m[1].toUpperCase();
+          if (capped && entry.ctx && entry.ctx.lowercase) continue; // a title or name: Patience, Curiosity
           if (capped && !/(?:^|[.!?\u2026:"\u201c\n])\s*$/.test(full.slice(0, pos))) continue;
           // ...and so is a capitalized word that starts a capitalized run (Shy Girl, Sneaky Pete,
           // Forever 21) or follows a title (Dr. Wise, Mr. Clean)

@@ -16,6 +16,8 @@
 //   notBefore / notAfter    skip the swap if this matches
 //   onlyBefore / onlyAfter  swap only if this matches (either one is enough)
 //   head                    headword shown in the hover card (default: first hard form)
+//   lowercase: true         never swap it capitalized, even starting a sentence (titles, names:
+//                           "Patience" the song, "Curiosity" the Mars rover)
 // B(...) = "previous word is one of", A(...) = "next word is one of"; items may be regex
 // fragments, so A("fans?") matches "fan" and "fans".
 // content.js also skips hyphenated compounds, names capitalized mid-sentence, and doubled words.
@@ -709,7 +711,8 @@
     ["at present; now", { currently: "presently" }],
     ["forever; endlessly", { forever: "perpetually" }, {
       notBefore: B("takes", "took", "taking", "take", "wait", "waited", "waiting", "for", "lasts?", "last", "lasted", "like",
-        "a", "an", "the", "my", "your", "our", "his", "her", "their", "its"), // "a forever classic" is an adjective
+        "a", "an", "the", "my", "your", "our", "his", "her", "their", "its", // "a forever classic" is an adjective
+        "is", "are", "was", "were", "be", "been", "being", "it'?s", "that'?s"), // "the debt is forever"
       notAfter: A("home", "homes", "21", "young", "chemicals?", "stamps?", "family", "war", "wars", "and always", "and ever"),
     }],
     ["perfectly; without fault", { perfectly: "impeccably" }, {
@@ -739,6 +742,100 @@
     ["cleverly", { cleverly: "ingeniously" }],
     ["clumsily", { clumsily: "maladroitly" }],
     ["foolishly", { foolishly: "imprudently" }],
+
+    // =================== added Dec 2026 ===================
+    // adjectives
+    ["expensive and luxurious", { fancy: "opulent" }, {
+      onlyAfter: A("restaurants?", "hotels?", "dinners?", "cars?", "houses?", "apartments?", "parties", "party",
+        "clothes", "outfits?", "watches", "watch", "suits?", "neighbou?rhoods?", "places?", "brunch", "weddings?"),
+    }],
+    ["lasting a very short time", { temporary: "ephemeral" }, {
+      onlyAfter: A("happiness", "joy", "pain", "trends?", "feelings?", "relief", "fame", "beauty",
+        "moments?", "high", "setback", "glory", "phase"),
+    }],
+    ["done in secret, often because it's illicit", { secret: "clandestine" }, {
+      onlyAfter: A("meetings?", "deals?", "talks", "operations?", "missions?", "affairs?", "negotiations?",
+        "recordings?", "payments?", "programs?", "programmes?", "relationship", "plans?"),
+    }],
+    ["causing great embarrassment", { embarrassing: "mortifying" }, {
+      notAfter: A("amounts?", "number", "quantity", "sum", "lack", "riches", "levels?"), // = excessive
+    }],
+    ["too unpleasant to put up with", { unbearable: "insufferable" }, { notAfter: A("lightness") }],
+
+    // verbs
+    V("to claim in an argument", "argue", "contend", { onlyAfter: A("that") }),
+    ["to worry restlessly", { worry: "fret" }, {
+      // the verb only: "don't worry", "stop worry"... not the noun ("my worry", "worry dolls")
+      onlyBefore: B("don'?t", "dont", "do not", "never", "not", "stop", "i", "we", "you", "they", "to", "i'?ll", "i'?d",
+        "you'?ll", "we'?ll", "why", "shouldn'?t", "won'?t", "should", "will", "would", "gonna", "i'?m going to"),
+      notAfter: A("dolls?", "stones?", "beads?", "lines?"),
+      lowercase: true,
+    }],
+    ["to shout loudly", { yell: "bellow", yells: "bellows", yelled: "bellowed", yelling: "bellowing" }, {
+      notAfter: A("out"),
+    }],
+    V("to deliberately avoid", "avoid", "eschew", {
+      onlyAfter: A("sugar", "alcohol", "meat", "social media", "politics", "violence", "conflict", "drama",
+        "labels", "jargon", "conventions?", "tradition", "luxury", "luxuries", "fame", "debt", "processed food"),
+    }),
+    V("to deny that something is true", "deny", "repudiate", {
+      onlyAfter: A("the claims?", "the allegations?", "the rumou?rs?", "the reports?", "the accusations?", "claims",
+        "allegations", "rumou?rs", "reports", "accusations", "any wrongdoing", "wrongdoing", "the charges?",
+        "charges", "guilt", "any involvement", "involvement", "responsibility"),
+    }),
+    V("to pretend to feel or have", "pretend", "feign", {
+      onlyAfter: A("interest", "ignorance", "surprise", "illness", "sleep", "innocence", "concern", "shock",
+        "confusion", "indifference", "enthusiasm", "outrage", "sympathy", "injury", "injuries"),
+    }),
+
+    // nouns
+    ["a state of total disorder", { mess: "shambles" }, {
+      onlyBefore: B("a", "an absolute", "a total", "a complete", "an utter", "such a", "what a", "absolute", "total",
+        "complete", "utter"),
+      notBefore: B("hot"),
+      notAfter: A("with", "up", "around", "about", "of", "hall", "halls", "kit"),
+    }],
+    ["a noisy, angry argument", { argument: "altercation", arguments: "altercations" }, {
+      onlyBefore: B("heated", "huge", "massive", "big", "into an", "had an", "in an", "having an", "started an",
+        "physical"),
+    }],
+    ["a hobby", { hobby: "avocation", hobbies: "avocations" }, {
+      notAfter: A("shops?", "stores?", "lobby", "horses?", "farm", "kits?", "grade", "project", "projects"),
+    }],
+    ["a nickname", { nickname: "sobriquet", nicknames: "sobriquets" }],
+    ["rudeness; lack of respect", { rudeness: "impertinence" }],
+    ["patience; self-control when provoked", { patience: "forbearance" }, {
+      notBefore: B("my", "your", "his", "her", "their", "our"), // "test my patience" -> keep the idiom
+      notAfter: A("is a virtue"),
+      lowercase: true,
+    }],
+    ["curiosity; eagerness to know", { curiosity: "inquisitiveness" }, {
+      notBefore: B("out of", "of", "pique", "piqued", "piques", "piquing"), // "out of curiosity" is a set phrase
+      notAfter: A("killed", "rover", "stream"),
+      lowercase: true,
+    }],
+    ["confusion; being completely puzzled", { confusion: "bewilderment" }, {
+      notAfter: A("matrix", "matrices"),
+      notBefore: B("avoid", "avoids", "avoided", "avoiding", "cause", "causes", "caused", "causing", "create",
+        "creates", "created", "add", "adds", "added", "sow", "sowed", "sowing", "any", "some", "no", "much", "of"),
+    }],
+
+    // adverbs
+    ["in a loud, forceful way", { loudly: "vociferously" }, {
+      onlyBefore: B("complain(?:ed|ing|s)?", "protest(?:ed|ing|s)?", "argu(?:e|ed|es|ing)", "object(?:ed|ing|s)?",
+        "oppose[sd]?", "opposing", "demand(?:ed|ing|s)?", "criticiz(?:e|ed|es|ing)", "criticis(?:e|ed|es|ing)"),
+    }],
+    ["unfortunately; sadly", { sadly: "lamentably" }, {
+      // only as "sadly, ..." / "sadly the ...", not "she smiled sadly"
+      onlyAfter: [/^\s*,/, A("the", "this", "that", "it", "we", "they", "i", "you", "he", "she", "there", "not", "no",
+        "our", "my", "most", "many", "nobody", "none", "nothing")],
+      notBefore: B("smiled", "looked", "said", "sighed", "shook", "stared", "nodded", "sang", "laughed", "spoke",
+        "whispered", "replied", "answered", "mistaken"),
+    }],
+    ["openly; not hidden", { openly: "overtly" }, {
+      notAfter: A("gay", "lesbian", "bisexual", "trans", "queer", "about", "with"),
+    }],
+    ["bravely", { bravely: "valiantly" }, { lowercase: true }], // "Bravely Default" (game)
   ];
 
   const map = {};

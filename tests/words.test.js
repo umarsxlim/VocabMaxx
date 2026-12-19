@@ -37,7 +37,7 @@ entries.forEach(([def, map, ctx], i) => {
   }
   if (ctx) {
     for (const k of Object.keys(ctx)) {
-      if (!["notBefore", "notAfter", "onlyBefore", "onlyAfter", "head"].includes(k)) fail(`${where}: unknown guard "${k}"`);
+      if (!["notBefore", "notAfter", "onlyBefore", "onlyAfter", "head", "lowercase"].includes(k)) fail(`${where}: unknown guard "${k}"`);
     }
     for (const k of ["notBefore", "notAfter", "onlyBefore", "onlyAfter"]) {
       if (ctx[k] && ![].concat(ctx[k]).every((r) => r instanceof RegExp)) fail(`${where}: ${k} must be a RegExp or list of them`);

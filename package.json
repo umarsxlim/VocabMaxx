@@ -1,6 +1,6 @@
 {
   "name": "vocabmaxx",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Tests for the VocabMaxx Chrome extension. The extension itself has no dependencies.",
   "license": "MIT",

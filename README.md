@@ -10,7 +10,7 @@ it means and which word it replaced.
 
 ## Features
 
-- **Context-aware swaps.** 345 hand-checked dictionary entries with guards that skip the
+- **Context-aware swaps.** 340 hand-checked dictionary entries with guards that skip the
   word when it means something else ("big fan", "that's insane", "happy birthday" stay as
   they are).
 - **Hover for the definition**, plus the original word. Click the speaker to hear it said.

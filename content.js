@@ -18,8 +18,14 @@
   }
   const COOLDOWN_MS = 15 * 60 * 1000; // each recent swap of a word halves its chance, for 15 minutes
 
-  // X's 2026 redesign: tweet body is <span id="..-text"> inside <article>. Old markup kept as fallback.
-  const TWEET_SEL = 'article [id$="-text"], [data-testid="tweetText"]';
+  // X's 2026 redesign: in feeds and replies the tweet body is <span id="..-text"> inside
+  // <article>. The main tweet on a post's own page has no such span, only the
+  // <div lang dir="auto"> that wraps every tweet body. Old markup kept as fallback.
+  const TWEET_SEL = [
+    'article [id$="-text"]',
+    'article div[lang]:not(:has([id$="-text"]))',
+    '[data-testid="tweetText"]',
+  ].join(", ");
   // Elements we add to the page. Mutations inside them are ours and are ignored.
   const OWN_SEL = ".vocab-swap, #vocabmaxx-badge, #vocabmaxx-card";
 
@@ -45,8 +51,23 @@
   let seen = new WeakMap();
 
   // Swap keys ("word:position") each tweet got last time, so a re-render brings back
-  // exactly those swaps without spending the words' cooldown again.
-  let kept = new WeakMap();
+  // exactly those swaps without spending the words' cooldown again. Keyed by the tweet's
+  // opening text, not its element: X builds new elements for the same tweet when you
+  // open it or come back with the Back button, and those must show the same swaps.
+  const KEPT_CAP = 3000;
+  let kept = new Map();
+  function keptFor(salt) {
+    const keys = kept.get(salt);
+    if (keys) {                      // move to the end: least recently seen go first
+      kept.delete(salt);
+      kept.set(salt, keys);
+    }
+    return keys;
+  }
+  function keep(salt, keys) {
+    kept.set(salt, keys);
+    if (kept.size > KEPT_CAP) kept.delete(kept.keys().next().value);
+  }
 
   // Running totals for the badge, so it never has to query the whole document.
   let swapsIn = new WeakMap(); // tweet element -> swaps currently shown in it
@@ -157,7 +178,7 @@
     const salt = text.slice(0, 40);
     // tweet text lowercased, curly apostrophes straightened (same length)
     const full = text.replace(/[\u2018\u2019]/g, "'").toLowerCase();
-    const prevKeys = kept.get(el) || new Set();
+    const prevKeys = keptFor(salt) || new Set();
     const nowKept = new Set();
     const swaps = [];
     let lastSwapEnd = -Infinity; // tweet position where the previous swap ended
@@ -197,7 +218,7 @@
         lastSwapEnd = end;
       }
     }
-    kept.set(el, nowKept);
+    keep(salt, nowKept);
     return swaps;
   }
 
@@ -331,6 +352,8 @@
 
   function processTweet(el) {
     if (!enabled || !el.isConnected) return;
+    if (!el.matches(TWEET_SEL)) return; // e.g. a div[lang] that has since got its own -text span
+    if (el.isContentEditable || el.closest('[contenteditable="true"]')) return; // never edit what the user types
     const current = el.textContent;
     if (!current.trim()) return;             // X may fill the text in a moment later
     if (seen.get(el) === current) return;    // nothing new since our last pass
@@ -381,7 +404,7 @@
   function restoreAll() {
     unswap(document);
     seen = new WeakMap();
-    kept = new WeakMap();
+    kept = new Map();
     swapsIn = new WeakMap();
     counted = new WeakSet();
     totalSwaps = 0;

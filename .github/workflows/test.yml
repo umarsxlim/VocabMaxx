@@ -52,3 +52,6 @@ jobs:
 
       - name: Context guards and report link
         run: node tests/guards.test.js
+
+      - name: Swaps survive navigation (Back button, post pages)
+        run: node tests/navigation.test.js

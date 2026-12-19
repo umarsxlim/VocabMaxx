@@ -5,7 +5,7 @@
   "description": "Tests for the VocabMaxx Chrome extension. The extension itself has no dependencies.",
   "license": "MIT",
   "scripts": {
-    "test": "node tests/words.test.js && node tests/background.test.js && node tests/guards.test.js"
+    "test": "node tests/words.test.js && node tests/background.test.js && node tests/guards.test.js && node tests/navigation.test.js"
   },
   "engines": {
     "node": ">=20"

@@ -126,9 +126,11 @@ npm test
   appearing in error messages or logs.
 - `tests/guards.test.js` runs every context case in [`tests/cases.js`](tests/cases.js)
   and checks the hover card's "Bad swap?" link.
+- `tests/navigation.test.js` checks that a tweet keeps the same swaps when X rebuilds it
+  (opening a post, the Back button) and that the compose box is never touched.
 
 The first two need nothing installed: `node tests/words.test.js` works on its own. GitHub
-Actions runs all three on every push and pull request.
+Actions runs all of them on every push and pull request.
 
 To see the context cases in a browser, open [`tests/guards.html`](tests/guards.html). Some
 browsers block local scripts on `file://` pages; if so, serve the folder

@@ -19,3 +19,6 @@ npm-debug.log*
 .env
 *.key
 store/.build/
+
+# Launch post drafts (local only)
+launch-posts.md

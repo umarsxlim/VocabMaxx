@@ -10,7 +10,7 @@ it means and which word it replaced.
 
 ## Features
 
-- **Context-aware swaps.** 317 hand-checked dictionary entries with guards that skip the
+- **Context-aware swaps.** 345 hand-checked dictionary entries with guards that skip the
   word when it means something else ("big fan", "that's insane", "happy birthday" stay as
   they are).
 - **Hover for the definition**, plus the original word. Click the speaker to hear it said.
@@ -32,9 +32,11 @@ it means and which word it replaced.
 
 VocabMaxx isn't on the Chrome Web Store yet, so you load it from this repo:
 
-1. Download this repo (**Code → Download ZIP**, then unzip it) or `git clone` it.
+1. Download `vocabmaxx-<version>.zip` from the
+   [latest release](https://github.com/umarsxlim/VocabMaxx/releases/latest) and unzip it
+   (or `git clone` this repo for the newest code).
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick the VocabMaxx folder.
+3. Click **Load unpacked** and pick the unzipped folder.
 4. Open [x.com](https://x.com) and scroll. Click the VocabMaxx icon in the toolbar for
    settings.
 

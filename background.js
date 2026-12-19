@@ -21,6 +21,7 @@ const MAX_CHARS = 2000;           // longer posts: only the first 2000 character
 const CACHE_KEY = "aiCache";
 const CACHE_CAP = 2000;
 const STATUS_KEY = "aiStatus";
+const REQUEST_TIMEOUT_MS = 30000; // a hung provider must not block later requests
 
 // ---------- cache (memory + storage.local), keyed by provider, model and tweet text ----------
 let cache = null; // Map key -> swaps
@@ -33,12 +34,15 @@ async function loadCache() {
   return cache;
 }
 
+function cacheSet(key, swaps) {
+  cache.delete(key);
+  cache.set(key, swaps);
+  while (cache.size > CACHE_CAP) cache.delete(cache.keys().next().value); // oldest first
+}
+
 function saveCacheSoon() {
   clearTimeout(cacheSave);
-  cacheSave = setTimeout(() => {
-    while (cache.size > CACHE_CAP) cache.delete(cache.keys().next().value); // oldest first
-    chrome.storage.local.set({ [CACHE_KEY]: [...cache] });
-  }, 1000);
+  cacheSave = setTimeout(() => chrome.storage.local.set({ [CACHE_KEY]: [...cache] }), 1000);
 }
 
 function hash(str) {
@@ -55,21 +59,50 @@ function hash(str) {
 // ---------- circuit breaker ----------
 // After a failure, stop calling the provider for a while so a bad key or an outage
 // doesn't turn every scroll into a failed request. Saving the settings again resets it.
+// The state is kept in chrome.storage.session too, because Chrome stops idle service
+// workers: without it a restarted worker would retry a bad key straight away.
 let blockedUntil = 0;
 let failures = 0;
+let breakerLoaded = false;
+const BREAKER_KEY = "aiBreaker";
+const session = chrome.storage.session;
+
+async function loadBreaker() {
+  if (breakerLoaded || !session) return;
+  breakerLoaded = true;
+  const v = (await session.get({ [BREAKER_KEY]: null }))[BREAKER_KEY];
+  if (v) {
+    blockedUntil = v.auth ? Infinity : v.until;
+    failures = v.failures;
+  }
+}
+
+function saveBreaker() {
+  if (!session) return;
+  const auth = blockedUntil === Infinity;
+  session.set({ [BREAKER_KEY]: { auth, until: auth ? 0 : blockedUntil, failures } });
+}
 
 function trip(status) {
   failures++;
   const auth = status === 401 || status === 403;
   // bad key: stop until the settings change; otherwise back off 30s, 60s, ... up to 10 min
   blockedUntil = auth ? Infinity : Date.now() + Math.min(600000, 30000 * 2 ** (failures - 1));
+  saveBreaker();
+}
+
+function resetBreaker() {
+  blockedUntil = 0;
+  failures = 0;
+  breakerLoaded = true;
+  if (session) session.remove(BREAKER_KEY);
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.aiProvider || changes.aiKey || changes.aiModel || changes.aiEndpoint || changes.aiConfigAt) {
-    blockedUntil = 0;
-    failures = 0;
+  if (changes.aiProvider || changes.aiKey || changes.aiKeyFor || changes.aiModel || changes.aiEndpoint || changes.aiConfigAt) {
+    resetBreaker();
+    wrongKeyReported = false;
   }
 });
 
@@ -77,12 +110,24 @@ function setStatus(ok, message) {
   chrome.storage.local.set({ [STATUS_KEY]: { ok, message, at: Date.now() } });
 }
 
-// Error text from a provider can echo part of the key ("Incorrect API key provided: sk-ab***").
-// Strip anything key-shaped before it is stored for the popup.
+// Error text from a provider can echo the key, whole or in part ("Incorrect API key
+// provided: sk-ab***", "Invalid API Key: gsk_AbCd..."). Strip anything that could be key
+// material before the text is stored for the popup, then shorten it.
 function clean(msg, key) {
-  let s = String(msg || "").slice(0, 300);
-  if (key) s = s.split(key).join("[key]");
-  return s.replace(/\b(sk|key)-[\w*.-]{4,}/gi, "[key]");
+  let s = String(msg || "");
+  if (key) {
+    s = s.split(key).join("[key]");
+    if (key.length >= 8) {
+      // any run that starts with the key's first 6 characters
+      const head = key.slice(0, 6).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      s = s.replace(new RegExp(head + "\\S*", "g"), "[key]");
+    }
+  }
+  s = s
+    .replace(/\b(sk|key|gsk|xai|pk|rk)[-_][\w*.-]{3,}/gi, "[key]")       // common key prefixes
+    .replace(/\S*\*{2,}\S*/g, "[key]")                                   // masked keys: abc***xyz
+    .replace(/\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}\b/g, "[key]"); // long random tokens
+  return s.slice(0, 300);
 }
 
 // ---------- prompt and validation ----------
@@ -139,26 +184,31 @@ function userPrompt(texts) {
     '\n\nAnswer with JSON only: {"tweets":[{"id":0,"swaps":[{"original":"...","start":0,"replacement":"...","definition":"..."}]}]}';
 }
 
-// Strict shape check. Throws on anything unexpected; the content script re-checks every
-// swap against the real tweet text before showing it.
+// Strict validation: the answer must be {tweets: [...]}, or the whole batch is rejected.
+// Inside it, a malformed tweet entry or swap is dropped on its own rather than costing the
+// other tweets their answers. The content script re-checks every swap against the real
+// tweet text before showing it.
+const WORD = /^[A-Za-z][A-Za-z' -]{0,40}$/;
+// plain words and punctuation only: no links, markup or code in a definition
+const DEFINITION = /^[\p{L}\p{N} ,;:'"()\u2019\u2014\u2013.!?-]{1,200}$/u;
+
 function validate(json, count, maxSwaps) {
   if (!json || typeof json !== "object" || !Array.isArray(json.tweets)) throw new Error("no tweets array");
   const out = new Array(count).fill(null);
   for (const t of json.tweets) {
-    if (!t || !Number.isInteger(t.id) || t.id < 0 || t.id >= count || !Array.isArray(t.swaps)) {
-      throw new Error("bad tweet entry");
-    }
+    if (!t || !Number.isInteger(t.id) || t.id < 0 || t.id >= count || !Array.isArray(t.swaps)) continue;
+    if (out[t.id]) continue; // duplicate id: the first answer wins
     const swaps = [];
-    for (const s of t.swaps.slice(0, maxSwaps)) {
-      if (!s || typeof s !== "object") throw new Error("bad swap");
+    for (const s of t.swaps) {
+      if (swaps.length >= maxSwaps) break;
+      if (!s || typeof s !== "object") continue;
       const { original, start, replacement, definition } = s;
-      if (typeof original !== "string" || typeof replacement !== "string" || typeof definition !== "string") {
-        throw new Error("bad swap fields");
-      }
-      if (!Number.isInteger(start) || start < 0) throw new Error("bad swap start");
-      if (!/^[A-Za-z][A-Za-z' -]{0,40}$/.test(original) || !/^[A-Za-z][A-Za-z' -]{0,40}$/.test(replacement)) continue;
-      if (!definition.trim() || definition.length > 200) continue;
-      swaps.push({ original, start, replacement, definition: definition.trim() });
+      if (typeof original !== "string" || typeof replacement !== "string" || typeof definition !== "string") continue;
+      if (!Number.isInteger(start) || start < 0) continue;
+      if (!WORD.test(original) || !WORD.test(replacement)) continue;
+      const def = definition.trim();
+      if (!DEFINITION.test(def) || /\b(?:https?|www)\b|\.(?:com|net|org|io|ly|co)\b/i.test(def)) continue;
+      swaps.push({ original, start, replacement, definition: def });
     }
     out[t.id] = swaps;
   }
@@ -191,7 +241,11 @@ async function callAnthropic(cfg, texts, maxSwaps) {
   };
   if (fallback) body.fallbacks = "default";
 
-  const res = await fetch(PROVIDERS.anthropic.endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+  const res = await fetch(PROVIDERS.anthropic.endpoint, {
+    method: "POST", headers, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    redirect: "error", // never follow a redirect with the key attached
+  });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(data?.error?.message || "HTTP " + res.status), { status: res.status });
   if (data?.stop_reason !== "end_turn") throw new Error("stopped: " + data?.stop_reason);
@@ -204,6 +258,8 @@ async function callOpenAI(cfg, texts, maxSwaps) {
   if (!cfg.aiModel) throw new Error("Set a model name for your OpenAI-compatible provider.");
   const res = await fetch(base + "/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    redirect: "error", // never follow a redirect with the key attached
     headers: { "content-type": "application/json", authorization: "Bearer " + cfg.aiKey },
     body: JSON.stringify({
       model: cfg.aiModel,
@@ -223,11 +279,23 @@ async function callOpenAI(cfg, texts, maxSwaps) {
 
 // ---------- requests from the content script ----------
 let inFlight = 0;
+let wrongKeyReported = false;
 
 async function handle(msg) {
-  const cfg = await chrome.storage.local.get({ aiProvider: "dictionary", aiKey: "", aiModel: "", aiEndpoint: "" });
+  const cfg = await chrome.storage.local.get({ aiProvider: "dictionary", aiKey: "", aiKeyFor: "", aiModel: "", aiEndpoint: "" });
   if (!PROVIDERS[cfg.aiProvider]) return { error: "dictionary mode" }; // never touches the network
   if (!cfg.aiKey) return { error: "no key" };
+  // The key must have been entered for this provider and host (set by the popup on Save).
+  const target = cfg.aiProvider === "openai"
+    ? "openai|" + (cfg.aiEndpoint || PROVIDERS.openai.endpoint).replace(/\/+$/, "")
+    : cfg.aiProvider;
+  if (cfg.aiKeyFor !== target) {
+    if (!wrongKeyReported) {
+      wrongKeyReported = true;
+      setStatus(false, "Enter your API key again and click Save");
+    }
+    return { error: "key not for this provider" };
+  }
 
   const maxSwaps = Math.max(1, Math.min(3, Number(msg.maxSwaps) || 2));
   const texts = (Array.isArray(msg.texts) ? msg.texts : [])
@@ -236,7 +304,9 @@ async function handle(msg) {
   if (!texts.length) return { results: {} };
 
   await loadCache();
-  const prefix = cfg.aiProvider + "|" + (cfg.aiModel || PROVIDERS[cfg.aiProvider].model) + "|" + maxSwaps + "|";
+  await loadBreaker();
+  const endpoint = cfg.aiProvider === "openai" ? (cfg.aiEndpoint || PROVIDERS.openai.endpoint) : "";
+  const prefix = [cfg.aiProvider, endpoint, cfg.aiModel || PROVIDERS[cfg.aiProvider].model, maxSwaps, ""].join("|");
   const results = {};
   const todo = [];
   for (const t of texts) {
@@ -258,10 +328,10 @@ async function handle(msg) {
     todo.forEach((t, i) => {
       if (!swaps[i]) return;
       results[t] = swaps[i];
-      cache.set(prefix + hash(t), swaps[i]);
+      cacheSet(prefix + hash(t), swaps[i]);
     });
     saveCacheSoon();
-    failures = 0;
+    if (failures) resetBreaker();
     setStatus(true, "Working");
   } catch (e) {
     trip(e.status);

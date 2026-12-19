@@ -2,8 +2,6 @@
 
 **Stop brainrotting. Start vocabmaxxing.**
 
-![VocabMaxx swapping words on X](docs/demo.gif)
-
 VocabMaxx is a Chrome extension that swaps everyday words in tweets on X for harder
 synonyms, so you build your vocabulary while you scroll. Hover any swapped word to see what
 it means and which word it replaced.
@@ -60,7 +58,8 @@ How it works:
    definition.
 3. The extension checks every swap against the real tweet before showing it. Anything that
    doesn't match exactly, sits inside a link or looks unsafe is dropped.
-4. Results are cached on your device by tweet text, so a tweet is never sent twice.
+4. Results are cached on your device by tweet text, so scrolling back or reopening a
+   tweet uses the stored answer instead of sending it again.
 5. If anything goes wrong (no key, a bad key, network trouble, an invalid answer), those
    tweets fall back to the dictionary, and calls pause for a while so a bad key doesn't
    fire a request on every scroll. The popup shows the last error.
@@ -93,13 +92,13 @@ words ("stole", "hid") and words that double a consonant are listed by hand:
 
 Context guards skip a swap where the word means something else. `notBefore` / `notAfter`
 block the swap; `onlyBefore` / `onlyAfter` allow it only in that context. Each one tests
-~40 characters on either side of the word:
+~40 characters on either side of the word. A shortened version of a real entry:
 
 ```js
 ["eager to know or learn", { curious: "inquisitive" }, {
   // "a curious feature" means strange, so only swap "I'm curious" / "curious about"
-  onlyBefore: B("i'?m", "so", "really"),
-  onlyAfter: A("about", "if", "why"),
+  onlyBefore: B("i'?m", "so", "really" /* ... */),
+  onlyAfter: A("about", "if", "why" /* ... */),
 }],
 V("to irritate", "annoy", "vex", null, null, { no: ["ing"] }), // skip a generated form
 ```
@@ -109,8 +108,10 @@ Most English words have a second meaning, so check yours against a few real twee
 other meaning shows up now and then, add a guard. If it's common, or the word is slang on X
 ("insane", "funny", "ate"), leave it out.
 
-The extension also skips hyphenated compounds ("self-important"), names capitalized
-mid-sentence ("Joy") and doubled words ("very very").
+The extension also skips hyphenated compounds ("self-important"), plain-text domains
+("fake.com"), words inside accented words ("calmé"), names capitalized mid-sentence ("Joy"),
+capitalized names at the start of a sentence ("Shy Girl", "Dr. Wise") and doubled words
+("very very").
 
 ## Tests
 
@@ -122,14 +123,19 @@ npm test
 - `tests/words.test.js` checks the dictionary: at least 300 entries, no duplicate easy
   words, lowercase letters only, no banned slang words, valid guards.
 - `tests/background.test.js` checks AI mode with a mocked `fetch`: no requests in
-  dictionary mode, strict JSON validation, caching, fallback on errors, and the key never
-  appearing in error messages or logs.
+  dictionary mode, strict JSON validation, caching, fallback on errors and timeouts, the
+  key never sent to another provider or host, and never appearing in error messages or logs.
+- `tests/popup.test.js` checks the popup's AI settings: where the key is stored, that a
+  saved key is never reused for another provider or URL, and host permissions.
+- `tests/ai-content.test.js` checks AI mode on the page: batching, no duplicate requests,
+  falling back when a request never answers, and re-checking what the model proposes.
 - `tests/guards.test.js` runs every context case in [`tests/cases.js`](tests/cases.js)
   and checks the hover card's "Bad swap?" link.
 - `tests/navigation.test.js` checks that a tweet keeps the same swaps when X rebuilds it
   (opening a post, the Back button) and that the compose box is never touched.
 
-The first two need nothing installed: `node tests/words.test.js` works on its own. GitHub
+The first two need nothing installed: `node tests/words.test.js` and
+`node tests/background.test.js` work on their own. GitHub
 Actions runs all of them on every push and pull request.
 
 To see the context cases in a browser, open [`tests/guards.html`](tests/guards.html). Some

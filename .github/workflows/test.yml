@@ -55,3 +55,9 @@ jobs:
 
       - name: Swaps survive navigation (Back button, post pages)
         run: node tests/navigation.test.js
+
+      - name: Popup AI settings
+        run: node tests/popup.test.js
+
+      - name: AI mode in the content script
+        run: node tests/ai-content.test.js

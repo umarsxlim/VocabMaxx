@@ -84,6 +84,8 @@ const check = (name, ok, info) => {
     if (now.join() !== first.join()) same = false;
   }
   check("same swaps after the tweet is rebuilt 10 times (Back button)", same, { first, seen });
+  const badge = document.getElementById("vocabmaxx-badge").textContent;
+  check("badge counts a rebuilt tweet once", badge === `VocabMaxx: ${first.length} swaps in 1 tweets`, badge);
 
   // opening the post: the main tweet uses different markup
   app.replaceChildren(postPageTweet());

@@ -21,11 +21,14 @@ If you switch "Swaps come from" to an AI provider and enter your own API key:
   `api.openai.com`, or the OpenAI-compatible URL you entered yourself. Nothing goes to the
   VocabMaxx developer or anyone else. That provider's own privacy policy and data retention
   apply to what you send.
-- **How often:** each tweet text is sent at most once. Results are cached on your device,
-  so scrolling back or re-opening the same tweet doesn't send it again.
+- **How often:** results are cached on your device by tweet text, so scrolling back or
+  re-opening the same tweet uses the stored answer instead of sending it again. A tweet can
+  be sent again if a request failed, if you change the provider, model or URL, or after the
+  cache's oldest entries are cleared.
 - **Your API key:** stored in `chrome.storage.local` on this device only. It is never synced
   to your Google account, never logged, never shown back in the popup, and only ever sent to
-  the provider's endpoint as the authentication header.
+  the provider's endpoint as the authentication header. A saved key is tied to the provider
+  and URL you entered it for: switching to another one asks for the key again.
 
 Switch back to "Dictionary (offline)" at any time to stop all requests.
 

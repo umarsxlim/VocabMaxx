@@ -70,7 +70,9 @@
   }
 
   // Running totals for the badge, so it never has to query the whole document.
-  let swapsIn = new WeakMap(); // tweet element -> swaps currently shown in it
+  // Counted per tweet (by its opening text), not per element, so a tweet X rebuilds when
+  // you open it or go Back isn't counted again.
+  let swapsIn = new Map(); // tweet opening text -> swaps it shows
   let totalSwaps = 0;
   let tweetsSeen = 0;
 
@@ -132,7 +134,8 @@
   addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushLog(); });
 
   const keys = Object.keys(MAP).filter((k) => /^[a-z]+$/.test(k));
-  const RE = new RegExp("\\b(" + keys.join("|") + ")\\b", "gi");
+  // Word boundaries that know about accented letters: "calmé" or "fixé" is not "calm"/"fix".
+  const RE = new RegExp("(?<![\\p{L}\\p{M}\\p{N}_])(" + keys.join("|") + ")(?![\\p{L}\\p{M}\\p{N}_])", "giu");
 
   function matchCase(original, replacement) {
     if (original.length > 1 && original === original.toUpperCase()) return replacement.toUpperCase();
@@ -197,9 +200,19 @@
         if (!prevKeys.has(key)) {
           // part of a compound or tag: self-important, world-famous, #happy, crowd_funded
           if (/[-#@/_]/.test(full[pos - 1] || "") || /[-/_]/.test(full[end] || "")) continue;
+          // part of a plain-text domain or file name: fake.com, real.fake.io, notes.txt
+          if ((full[end] === "." && /[a-z0-9]/.test(full[end + 1] || "")) ||
+              (full[pos - 1] === "." && /[a-z0-9]/.test(full[pos - 2] || ""))) continue;
           // capitalized mid-sentence is usually a name: Joy, Rich, Great Britain
           const capped = m[1][0] !== m[1][0].toLowerCase() && m[1] !== m[1].toUpperCase();
           if (capped && !/(?:^|[.!?\u2026:"\u201c\n])\s*$/.test(full.slice(0, pos))) continue;
+          // ...and so is a capitalized word that starts a capitalized run (Shy Girl, Sneaky Pete,
+          // Forever 21) or follows a title (Dr. Wise, Mr. Clean)
+          if (capped) {
+            const next = text.slice(end, end + 30); // original case (full is lowercased)
+            if (/^ +(?:\p{Lu}[\p{L}'\u2019]*|\d+)(?![\p{L}])/u.test(next) && !/^ +(?:I|A)\b(?!\.)/.test(next)) continue;
+            if (/\b(?:dr|mr|mrs|ms|mx|st|prof|sr|jr|capt|gen|lt|sgt|rev)\.\s*$/.test(full.slice(Math.max(0, pos - 8), pos))) continue;
+          }
           const before = full.slice(Math.max(0, pos - 40), pos);
           const after = full.slice(end, end + 40);
           // doubled words: "very very happy" shouldn't become "exceedingly very happy"
@@ -234,7 +247,12 @@
   const aiWaiting = new Map(); // tweet text -> Set of elements showing it
   let aiTimer = null;
 
+  const aiInFlight = new Map(); // tweet text -> Set of elements waiting on a request already sent
+  const AI_TIMEOUT_MS = 60000;   // no answer by then: dictionary for that batch
+
   function queueAi(el, text) {
+    const flying = aiInFlight.get(text);
+    if (flying) return void flying.add(el); // already asked: just wait for that answer
     let set = aiWaiting.get(text);
     if (!set) aiWaiting.set(text, (set = new Set()));
     set.add(el);
@@ -247,21 +265,36 @@
   function sendAi() {
     clearTimeout(aiTimer);
     aiTimer = null;
-    const texts = [...aiWaiting.keys()].filter((t) => !aiResults.has(t) && !aiFailed.has(t)).slice(0, 10);
-    if (!texts.length) return;
-    const batch = new Map(texts.map((t) => [t, aiWaiting.get(t)]));
-    texts.forEach((t) => aiWaiting.delete(t));
+    // texts answered meanwhile (another copy of the same tweet) need no request
+    for (const [t, els] of aiWaiting) {
+      if (aiResults.has(t) || aiFailed.has(t)) {
+        els.forEach((e) => pendingTweets.add(e));
+        aiWaiting.delete(t);
+      }
+    }
+    const texts = [...aiWaiting.keys()].slice(0, 10);
+    if (!texts.length) return schedule();
+    for (const t of texts) {
+      aiInFlight.set(t, aiWaiting.get(t));
+      aiWaiting.delete(t);
+    }
     if (aiWaiting.size) aiTimer = setTimeout(sendAi, 600);
 
+    let finished = false;
     const done = (results) => {
-      for (const [t, els] of batch) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      for (const t of texts) {
         const r = results && results[t];
         if (Array.isArray(r)) aiResults.set(t, r);
         else aiFailed.add(t);
-        els.forEach((e) => pendingTweets.add(e));
+        (aiInFlight.get(t) || []).forEach((e) => pendingTweets.add(e));
+        aiInFlight.delete(t);
       }
       schedule();
     };
+    const timeout = setTimeout(() => done(null), AI_TIMEOUT_MS);
     try {
       chrome.runtime.sendMessage({ type: "vocabmaxx-ai", texts, maxSwaps: aiMaxSwaps }, (res) => {
         // any problem (no key, network, bad JSON, extension reloaded): dictionary for this batch
@@ -288,8 +321,8 @@
       if (!def || def.length > 200) continue;
       if (original.toLowerCase() === replacement.toLowerCase()) continue;
 
-      const esc = original.replace(/[-']/g, "\\$&").replace(/ /g, "\\s+");
-      const re = new RegExp("(?<![\\w'#@/-])" + esc + "(?![\\w'/-])", "gi");
+      const esc = original.replace(/ /g, "\\s+"); // only letters, ' and - remain: nothing to escape
+      const re = new RegExp("(?<![\\p{L}\\p{M}\\p{N}_'#@/.-])" + esc + "(?![\\p{L}\\p{M}\\p{N}_'/-]|\\.[\\p{L}\\p{N}])", "giu");
       const hint = Number.isInteger(s.start) ? s.start : 0;
       let best = null;
       for (let m; (m = re.exec(text)); ) {
@@ -348,8 +381,6 @@
     }
   }
 
-  let counted = new WeakSet();
-
   function processTweet(el) {
     if (!enabled || !el.isConnected) return;
     if (!el.matches(TWEET_SEL)) return; // e.g. a div[lang] that has since got its own -text span
@@ -357,10 +388,6 @@
     const current = el.textContent;
     if (!current.trim()) return;             // X may fill the text in a moment later
     if (seen.get(el) === current) return;    // nothing new since our last pass
-    if (!counted.has(el)) {
-      counted.add(el);
-      tweetsSeen++;
-    }
     unswap(el);                              // start clean if X kept some of our spans
     const text = el.textContent;
     const nodes = textNodes(el);
@@ -384,8 +411,10 @@
 
     applySwaps(nodes, swaps);
     seen.set(el, el.textContent);
-    totalSwaps += swaps.length - (swapsIn.get(el) || 0);
-    swapsIn.set(el, swaps.length);
+    const id = text.slice(0, 40);
+    if (!swapsIn.has(id)) tweetsSeen++;
+    totalSwaps += swaps.length - (swapsIn.get(id) || 0);
+    swapsIn.set(id, swaps.length);
   }
   const aiShown = new Set();
 
@@ -405,8 +434,7 @@
     unswap(document);
     seen = new WeakMap();
     kept = new Map();
-    swapsIn = new WeakMap();
-    counted = new WeakSet();
+    swapsIn = new Map();
     totalSwaps = 0;
     tweetsSeen = 0;
     recent.clear();

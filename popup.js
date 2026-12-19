@@ -117,15 +117,22 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// Which provider and host a key belongs to, e.g. "anthropic" or "openai|https://api.openai.com/v1".
+function keyTarget(provider, endpoint) {
+  return provider === "openai" ? "openai|" + (endpoint || OPENAI_BASE) : provider;
+}
+
 ai.save.addEventListener("click", async () => {
   const provider = ai.provider.value;
   const update = { aiProvider: provider, aiConfigAt: Date.now(), aiStatus: null };
 
+  const typed = ai.key.value.trim();
+  const saved = await chrome.storage.local.get({ aiKey: "", aiKeyFor: "" });
+  if (provider === "dictionary" && typed) {
+    return showStatus("Pick an AI provider to use a key; dictionary mode needs none.", "bad");
+  }
+
   if (provider !== "dictionary") {
-    const typed = ai.key.value.trim();
-    const { aiKey } = await chrome.storage.local.get({ aiKey: "" });
-    if (!typed && !aiKey) return showStatus("Paste your API key first.", "bad");
-    if (typed) update.aiKey = typed;
     update.aiModel = ai.model.value.trim();
     if (provider === "openai") {
       if (!update.aiModel) return showStatus("Enter a model name.", "bad");
@@ -141,15 +148,32 @@ ai.save.addEventListener("click", async () => {
       }
       update.aiEndpoint = url.href.replace(/\/+$/, "");
       // A custom endpoint needs its own host permission, asked for here and only here.
+      // Match patterns have no port: "http://localhost/*" covers localhost:1234 too.
       if (url.origin !== new URL(OPENAI_BASE).origin) {
-        const granted = await chrome.permissions.request({ origins: [url.origin + "/*"] });
-        if (!granted) return showStatus("Permission for that host was declined.", "bad");
+        try {
+          const granted = await chrome.permissions.request({ origins: [url.protocol + "//" + url.hostname + "/*"] });
+          if (!granted) return showStatus("Permission for that host was declined.", "bad");
+        } catch (e) {
+          return showStatus("Chrome refused access to that host.", "bad");
+        }
       }
+    }
+
+    // A saved key is only reused for the provider and host it was entered for: never send
+    // one provider's key to another, or to a new URL. background.js checks this too.
+    const target = keyTarget(provider, update.aiEndpoint);
+    if (typed) {
+      update.aiKey = typed;
+      update.aiKeyFor = target;
+    } else if (!saved.aiKey) {
+      return showStatus("Paste your API key first.", "bad");
+    } else if (saved.aiKeyFor !== target) {
+      return showStatus("Paste the API key for this provider.", "bad");
     }
   }
 
   await chrome.storage.local.set(update);
   ai.key.value = "";
-  ai.key.placeholder = update.aiKey || provider !== "dictionary" ? "saved (type to replace)" : "paste your key";
+  ai.key.placeholder = update.aiKey || saved.aiKey ? "saved (type to replace)" : "paste your key";
   showStatus(provider === "dictionary" ? "Offline: no network requests" : "Saved. Scroll X to try it.", "ok");
 });

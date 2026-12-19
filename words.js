@@ -125,20 +125,16 @@
     ["dull and tiresome", { boring: "tedious", tiresome: "tedious" }, { notAfter: A("company", "machine", "bar") }],
     ["lacking flavor or interest", { bland: "insipid", dull: "insipid" }, {
       notAfter: A("pain", "ache", "knife", "knives", "blades?", "thud", "roar", "moment", "edge", "pencil", "colou?rs?"),
+      notBefore: /\b(?:blades?|knife|knives|razors?|edges?|pencils?|scissors|axe|saw|pain|ache|light|sound|colou?rs?|paint|finish)\s+(?:is|are|was|were|got|gets|went|feels?)\s+(?:(?:so|too|very|really|kinda|pretty)\s+)?$/,
     }],
     ["irritating", { annoying: "vexing" }],
     ["baffling; hard to follow", { confusing: "perplexing" }, { notAfter: /^\s+\S+\s+(?:with|for)\b/ }],
     ["puzzled; confused", { puzzled: "perplexed" }],
-    ["absurd; contrary to reason", { ridiculous: "preposterous" }, {
-      notAfter: A("good", "fast", "cheap", "easy", "cute", "funny"),
-    }],
     ["shockingly bad; outrageous", { outrageous: "egregious" }],
     ["shameless; bold in a rude way", { shameless: "brazen" }, { notAfter: A("plug") }],
-    ["causing disgust", { disgusting: "repugnant" }],
     ["having a bad smell", { smelly: "malodorous", stinky: "malodorous" }],
-    ["very dirty and unpleasant", { dirty: "squalid", filthy: "squalid" }, {
-      notAfter: A("jokes?", "secrets?", "work", "talk", "money", "tricks?", "politics", "looks?", "laundry",
-        "deeds?", "minds?", "martini", "harry", "dancing", "data", "rich", "cheap", "habits?", "words?", "fighting"),
+    ["very dirty and unpleasant", { filthy: "squalid" }, {
+      notAfter: A("rich", "jokes?", "minds?", "casuals?", "animals?", "frank"),
     }],
     ["rude and disrespectful", { rude: "impertinent" }, { notAfter: A("awakening", "boy", "boys", "girl") }],
     ["loud and harsh", { loud: "raucous" }, {
@@ -181,7 +177,7 @@
     }],
     ["full of danger", { dangerous: "perilous" }, {
       notAfter: A("dogs?", "criminals?", "weapons?", "drugs?", "game", "precedent", "levels?", "goods", "drivers?",
-        "ideas?", "minds?", ...PEOPLE),
+        "ideas?", "minds?", "combos?", "duo", "pair", "trio", "levels? of", ...PEOPLE),
     }],
     ["involving danger or risk", { risky: "hazardous" }],
     ["unsteady; likely to fail", { shaky: "precarious" }, {
@@ -236,12 +232,19 @@
       notAfter: A("new world", "face"),
     }],
     ["daring and bold", { bold: "audacious" }, {
-      notAfter: A("text", "font", "fonts", "typeface", "print", "letters", "formatting", "and beautiful", "type"),
+      notAfter: A("text", "font", "fonts", "typeface", "print", "letters", "formatting", "and beautiful", "type",
+        "colou?rs?", "flavou?rs?", "lips?", "lipstick", "lines?", "patterns?", "prints?", "red", "blue", "black"),
     }],
     ["overconfident and brash", { cocky: "brash" }],
     ["shy; lacking self-confidence", { shy: "diffident" }, { notAfter: A("of", "away") }],
     ["deeply embarrassed", { embarrassed: "mortified" }],
-    ["shocked and horrified", { shocked: "aghast" }],
+    ["shocked and horrified", { shocked: "aghast" }, {
+      // adjective use only: "I was shocked", "so shocked", "shocked by"; not "it shocked me"
+      onlyBefore: B("i'?m", "im", "i am", "am", "is", "are", "was", "were", "be", "been", "being", "so", "very",
+        "really", "truly", "absolutely", "honestly", "genuinely", "totally", "left", "feel", "felt", "looked", "looks",
+        "still", "just", "not", "everyone", "we'?re", "they'?re", "you'?re", "he'?s", "she'?s"),
+      notAfter: A("by", "me", "us", "him", "her", "them", "you", "the", "everyone", "people", "fans"),
+    }],
     ["greatly surprised", { surprised: "astonished" }],
     ["greatly amazed", { amazed: "astounded" }],
     ["surprisingly unexpected", { surprising: "astonishing" }],
@@ -352,7 +355,7 @@
     ["unending; seemingly endless", { endless: "interminable" }, {
       notAfter: A("possibilities", "opportunities", "options", "love", "summer", "fun", "supply", "potential"),
     }],
-    ["continuing without pause", { constant: "incessant", nonstop: "incessant" }, {
+    ["continuing without pause", { constant: "incessant" }, {
       // the noun "a constant" / "the constant is..." is guarded by what follows it
       notBefore: B("cosmological", "planck'?s", "gravitational", "is", "remains", "stays"),
       notAfter: [END, A("time", "factor", "velocity", "speed", "term", "values?", "rate", "variables?", "is",
@@ -368,16 +371,19 @@
     // =================== verbs ===================
     ["to hate intensely", { hates: "abhors", hated: "abhorred" }],
     ["to put right; to repair", { fix: "rectify", fixes: "rectifies", fixed: "rectified", fixing: "rectifying" }, {
-      notBefore: B("a", "the", "quick", "bug", "this", "that", "easy", "simple", "temporary", "hot", "my", "your",
+      notBefore: [B("a", "the", "quick", "bug", "this", "that", "easy", "simple", "temporary", "hot", "my", "your",
         "our", "their", "his", "her", "its", "no", "any", "some", "these", "those", "minor", "small",
         "security", "daily", "in", "get", "need", "needs", "permanent"),
+        // "the game is fixed" = rigged, not repaired
+        /\b(?:games?|match(?:es)?|fights?|race|elections?|votes?|draw|lottery|system|refs?|league|it'?s all)\s+(?:is|was|were|are|got)\s+(?:(?:so|totally|clearly|100%|obviously)\s+)?$/],
       notAfter: A("for", "is", "was", "will", "income", "prices?", "rates?", "point", "term", "costs?", "menu",
-        "gear", "schedule", "assets?", "to", "on", "up", "it is", "here"),
+        "gear", "schedule", "assets?", "to", "on", "up", "it is", "here", "ideas?", "views?", "opinions?",
+        "beliefs?", "mindset", "gaze", "stare", "smile", "address", "abode", "amount", "number", "size"),
     }],
     ["to keep out of sight; to keep secret",
       { hide: "conceal", hides: "conceals", hid: "concealed", hidden: "concealed", hiding: "concealing" }, {
       notBefore: B("in", "into", "out of", "go into", "went into"),
-      notAfter: A("gems?", "talents?", "and seek", "in plain sight", "behind", "from", "out", "away", "under",
+      notAfter: A("gems?", "talents?", "figures", "layers?", "agenda", "and seek", "in plain sight", "behind", "from", "out", "away", "under",
         "in", "inside", "there", "here", "spot", "camera", "layer"),
     }],
     V("to pay no attention to", "ignore", "disregard"),
@@ -401,7 +407,8 @@
     ["to steal", { steal: "purloin", steals: "purloins", stole: "purloined", stolen: "purloined" }, {
       notBefore: B("a", "what a", "such a", "the", "total", "absolute"),
       notAfter: A("the show", "my heart", "your heart", "hearts?", "the spotlight", "a base", "bases?",
-        "the scene", "a glance", "a kiss", "away", "from", "the ball", "my look", "the look", "this look"),
+        "the scene", "a glance", "a kiss", "away", "from", "the ball", "my look", "the look", "this look",
+        "moments?", "glances?", "kiss(?:es)?", "valor", "valour", "generation", "goods"),
     }],
     ["to beg earnestly", { beg: "implore", begged: "implored", begging: "imploring" }, {
       notAfter: A("to differ", "the question", "for", "off", "of"),
@@ -411,7 +418,7 @@
         "elections?", "turtle", "tones?", "birds?", "servers?", "functions?", "neck"),
     }),
     ["to laugh gleefully", { laughed: "chortled", laughing: "chortling" }, {
-      notBefore: B("no", "a", "the"),
+      notBefore: B("no", "a", "the", "crying", "dying", "cry", "die", "im dying", "i'?m dying", "screaming"),
       notAfter: A("it off", "off", "stock", "matter", "my ass", "emoji", "gas"),
     }],
     ["to drink (especially alcohol)", { drinking: "imbibing" }, {
@@ -426,7 +433,9 @@
       notAfter: A("it", "that", "this", "into", "in", "time", "the story", "the dip", "the hype", "now", "button",
         "your story", "his story", "her story", "their story"),
     }],
-    V("to destroy completely", "destroy", "obliterate"),
+    V("to destroy completely", "destroy", "obliterate", {
+      notAfter: A("me", "us", "my", "him", "her", "them", "you", "it in", "the game", "the competition"),
+    }),
     V("to irritate", "annoy", "vex", null, null, { no: ["ing"] }), // "annoying" is its own adjective entry
     V("to annoy; to irritate", "bother", "irk", {
       notBefore: B("don'?t", "didn'?t", "not", "won'?t", "never", "why", "even", "can'?t", "wouldn'?t", "no"),
@@ -483,7 +492,8 @@
     }],
     V("to devise; to invent", "invent", "devise"),
     ["to defeat completely", { defeated: "vanquished" }, {
-      notBefore: B("feel", "feels", "felt", "feeling", "look", "looks", "looked", "self"),
+      notBefore: B("feel", "feels", "felt", "feeling", "look", "looks", "looked", "self", "a", "his", "her", "their", "my"),
+      notAfter: A("look", "looks", "expression", "face", "sigh", "tone", "posture", "attitude", "mindset"),
     }],
     V("to surrender; to give in", "surrender", "capitulate", {
       notBefore: B("unconditional", "the", "a", "total", "complete"),
@@ -576,7 +586,8 @@
     ["an expert", { expert: "maven", experts: "mavens" }, {
       notAfter: A("advice", "opinions?", "level", "witness(?:es)?", "tips", "knowledge", "systems?", "guidance",
         "analysis", "reviews?", "panel", "mode", "tier", "help", "insights?", "team", "say", "agree", "warn",
-        "estimate"),
+        "estimate", "take", "takes", "call", "eye", "hands", "players?", "difficulty", "commentary", "breakdown",
+        "reaction", "testimony", "consensus", "status"),
     }],
     ["something hard to understand or explain", { mystery: "enigma" }, {
       notBefore: B("murder", "a murder", "the murder"),
@@ -599,7 +610,7 @@
     ["physical or mental weariness", { tiredness: "lassitude" }],
     ["lack of strength", { weakness: "frailty" }, { notAfter: A("for") }],
     ["wealth; prosperity", { wealth: "affluence" }, {
-      notAfter: A("inequality", "gap", "tax", "taxes", "management", "funds?", "managers?", "transfer"),
+      notAfter: A("inequality", "gap", "tax", "taxes", "management", "funds?", "managers?", "transfer", "of"),
     }],
     ["extreme poverty", { poverty: "penury" }, { notAfter: A("line", "rate", "rates", "level", "levels", "porn") }],
     ["severe criticism", { criticism: "censure" }, {
@@ -619,7 +630,7 @@
     ["the very beginning; the start", { beginning: "inception" }, {
       notBefore: B("is", "are", "was", "were", "i'?m", "im", "we'?re", "they'?re", "it'?s", "its", "am", "be",
         "been", "just", "now", "slowly", "already", "finally"),
-      notAfter: A("to", "with", "at"),
+      notAfter: A("to", "with", "at", "of the end"),
     }],
     ["fame and acclaim", { fame: "renown" }, { notBefore: B("hall of", "walk of") }],
     ["public shame", { disgrace: "ignominy" }, {
@@ -690,10 +701,16 @@
     ["unfortunately", { unfortunately: "regrettably" }],
     ["in a strange way", { strangely: "peculiarly", weirdly: "peculiarly" }],
     ["in a surprising way", { surprisingly: "astonishingly" }],
-    ["almost; nearly", { nearly: "virtually" }],
+    ["almost; nearly", { nearly: "virtually" }, {
+      // "nearly died" (but didn't) is not "virtually died"
+      notAfter: [/^\s+\w+ed\b/, A("died", "dies", "dying", "fell", "lost", "got", "had", "cried", "threw up", "passed out",
+        "broke", "hit", "ran", "drowned", "choked", "fainted", "killed", "missed", "won", "made it")],
+    }],
     ["at present; now", { currently: "presently" }],
     ["forever; endlessly", { forever: "perpetually" }, {
-      notBefore: B("takes", "took", "taking", "take", "wait", "waited", "waiting", "for", "lasts?", "last", "lasted", "like"),
+      notBefore: B("takes", "took", "taking", "take", "wait", "waited", "waiting", "for", "lasts?", "last", "lasted", "like",
+        "a", "an", "the", "my", "your", "our", "his", "her", "their", "its"), // "a forever classic" is an adjective
+      notAfter: A("home", "homes", "21", "young", "chemicals?", "stamps?", "family", "war", "wars", "and always", "and ever"),
     }],
     ["perfectly; without fault", { perfectly: "impeccably" }, {
       notAfter: A("fine", "normal", "ok", "okay", "good", "reasonable", "happy", "clear", "capable", "valid", "legal",

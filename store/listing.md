@@ -4,11 +4,10 @@ Everything needed to fill in the [Developer Dashboard](https://chrome.google.com
 form, in the order it asks. Images are in [`images/`](images); rebuild them with
 `node store/build.js` after the UI changes.
 
-To upload: zip the extension files only (not `tests/`, `store/`, `docs/`, `node_modules/`):
-
-```
-manifest.json background.js content.js words.js style.css popup.html popup.css popup.js icons/
-```
+To upload: commit your changes, then run `npm run package`. It writes
+`vocabmaxx-<version>.zip` in the repo root with only the extension files (manifest, scripts,
+styles, popup, icons) from the last commit. The same zip is attached to each
+[GitHub release](https://github.com/umarsxlim/VocabMaxx/releases).
 
 ## Store listing
 

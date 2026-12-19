@@ -111,3 +111,13 @@ button.danger { color: var(--danger); }
 #ai-status { margin: 0; }
 #ai-status.ok { color: #00ba7c; }
 #ai-status.bad { color: var(--danger); }
+
+/* pronounce buttons (word log) */
+button.say { float: right; border: none; background: none; padding: 0 2px; font-size: 13px; opacity: 0.7; }
+button.say:hover { opacity: 1; background: none; }
+
+/* muted words */
+#muted-section .row { cursor: default; }
+#muted-list { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+button.chip { padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+button.chip:hover { color: var(--danger); border-color: var(--danger); background: none; }

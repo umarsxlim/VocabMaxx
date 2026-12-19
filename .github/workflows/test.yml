@@ -61,3 +61,6 @@ jobs:
 
       - name: AI mode in the content script
         run: node tests/ai-content.test.js
+
+      - name: Hover card buttons and muted words
+        run: node tests/card.test.js

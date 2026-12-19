@@ -1,11 +1,11 @@
 {
   "name": "vocabmaxx",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Tests for the VocabMaxx Chrome extension. The extension itself has no dependencies.",
   "license": "MIT",
   "scripts": {
-    "test": "node tests/words.test.js && node tests/background.test.js && node tests/guards.test.js && node tests/navigation.test.js && node tests/popup.test.js && node tests/ai-content.test.js"
+    "test": "node tests/words.test.js && node tests/background.test.js && node tests/guards.test.js && node tests/navigation.test.js && node tests/popup.test.js && node tests/ai-content.test.js && node tests/card.test.js"
   },
   "engines": {
     "node": ">=20"

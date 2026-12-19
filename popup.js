@@ -24,6 +24,56 @@ chrome.storage.sync.get(DEFAULTS, (values) => {
   });
 });
 
+// ---------- pronunciation: the browser's own text-to-speech, no network ----------
+const canSpeak = typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+function sayButton(word) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "say";
+  b.textContent = "\u{1F50A}";
+  b.title = "Pronounce";
+  b.setAttribute("aria-label", "Pronounce " + word);
+  b.addEventListener("click", () => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(word);
+    u.lang = "en-US";
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  });
+  return b;
+}
+
+// ---------- muted words (storage.sync, set from the hover card's "Don't swap") ----------
+const mutedSection = document.getElementById("muted-section");
+const mutedList = document.getElementById("muted-list");
+const mutedCount = document.getElementById("muted-count");
+
+function renderMuted(list) {
+  const words = Array.isArray(list) ? [...list].sort() : [];
+  mutedList.replaceChildren();
+  for (const w of words) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = w + " \u00d7";
+    chip.title = `Swap "${w}" again`;
+    chip.addEventListener("click", () => {
+      chrome.storage.sync.get({ muted: [] }, (v) => {
+        const list = Array.isArray(v.muted) ? v.muted : [];
+        chrome.storage.sync.set({ muted: list.filter((x) => x !== w) });
+      });
+    });
+    mutedList.append(chip);
+  }
+  mutedCount.textContent = words.length ? `(${words.length})` : "";
+  mutedSection.hidden = words.length === 0;
+}
+
+chrome.storage.sync.get({ muted: [] }, (v) => renderMuted(v.muted));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync" && changes.muted) renderMuted(changes.muted.newValue);
+});
+
 // ---------- word log (chrome.storage.local, written by content.js) ----------
 const LOG_KEY = "wordLog";
 const LOG_SHOWN = 50;
@@ -54,6 +104,7 @@ function renderLog(log) {
     const def = document.createElement("div");
     def.className = "log-def";
     def.textContent = e.def;
+    if (canSpeak) li.append(sayButton(e.head));
     li.append(head, meta, def);
     logList.append(li);
   }

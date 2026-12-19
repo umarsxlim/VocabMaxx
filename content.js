@@ -45,6 +45,7 @@
   }
 
   let enabled = true;
+  let muted = new Set(); // hard words turned off from the hover card (see setMuted)
 
   // The text each tweet had right after we processed it. X re-renders the spans inside
   // the same element (e.g. on "Show more"), so a changed text means "process again".
@@ -154,9 +155,16 @@
     return (h >>> 0) / 4294967296;
   }
 
-  function unswap(root) {
+  // Put the original words back: all of them, or only swaps to one hard word (muting it).
+  function unswap(root, head) {
     root.querySelectorAll(".vocab-swap").forEach((s) => {
+      if (head && s.dataset.head !== head) return;
+      const parent = s.parentNode;
+      const tweet = head && s.closest(TWEET_SEL);
       s.replaceWith(document.createTextNode(s.dataset.original));
+      if (!head) return;
+      if (parent) parent.normalize();
+      if (tweet) seen.set(tweet, tweet.textContent); // its other swaps stay; no need to redo it
     });
   }
 
@@ -193,7 +201,7 @@
       for (let m; (m = RE.exec(nodeText)); ) {
         const word = m[1].toLowerCase();
         const entry = MAP[word];
-        if (!entry) continue;
+        if (!entry || muted.has(entry.head)) continue;
         const pos = nodeOffset + m.index;
         const end = pos + m[1].length;
         const key = word + ":" + pos;
@@ -320,6 +328,7 @@
       if (!SAFE_WORD.test(original) || !SAFE_WORD.test(replacement)) continue;
       if (!def || def.length > 200) continue;
       if (original.toLowerCase() === replacement.toLowerCase()) continue;
+      if (muted.has(replacement.toLowerCase())) continue; // turned off from the hover card
 
       const esc = original.replace(/ /g, "\\s+"); // only letters, ' and - remain: nothing to escape
       const re = new RegExp("(?<![\\p{L}\\p{M}\\p{N}_'#@/.-])" + esc + "(?![\\p{L}\\p{M}\\p{N}_'/-]|\\.[\\p{L}\\p{N}])", "giu");
@@ -517,7 +526,7 @@
   }, 2000);
 
   // ---------- settings (popup) ----------
-  const DEFAULTS = { enabled: true, highlight: true, badge: false, intensity: "medium" };
+  const DEFAULTS = { enabled: true, highlight: true, badge: false, intensity: "medium", muted: [] };
   const root = document.documentElement;
 
   chrome.storage.sync.get(DEFAULTS, (v) => {
@@ -525,6 +534,7 @@
     root.classList.toggle("vocab-highlight", v.highlight);
     root.classList.toggle("vocabmaxx-show-badge", v.badge);
     setIntensity(v.intensity);
+    setMuted(v.muted);
     // AI mode is read from storage.local (with the key, which this script never reads)
     const start = (l) => {
       aiMode = !!l && l.aiProvider !== "dictionary";
@@ -548,6 +558,19 @@
     if (area !== "sync") return;
     if (changes.highlight) root.classList.toggle("vocab-highlight", changes.highlight.newValue);
     if (changes.badge) root.classList.toggle("vocabmaxx-show-badge", changes.badge.newValue);
+    if (changes.muted) {
+      // only take the newly muted words off the page; the other swaps stay as they are
+      const before = muted;
+      setMuted(changes.muted.newValue);
+      for (const w of muted) if (!before.has(w)) unswap(document, w);
+      observer.takeRecords();
+      // an unmuted word: redo the tweets on screen so it can come back (their other swaps
+      // are kept, since swaps are remembered per tweet)
+      if (enabled && [...before].some((w) => !muted.has(w))) {
+        seen = new WeakMap();
+        rescan();
+      }
+    }
     if (changes.intensity) {
       setIntensity(changes.intensity.newValue);
       if (enabled) {
@@ -565,6 +588,39 @@
       }
     }
   });
+
+  // ---------- muted words: swaps the user turned off from the hover card ----------
+  // Stored in storage.sync as a list of hard words ("rectify"); muting one stops every form
+  // of it (rectified, rectifying) and the same word from AI mode.
+  const MUTED_CAP = 300; // storage.sync allows 8 KB per item
+
+  function setMuted(list) {
+    muted = new Set((Array.isArray(list) ? list : []).map((w) => String(w).toLowerCase()));
+  }
+
+  function muteWord(head) {
+    const w = String(head || "").toLowerCase();
+    if (!w || muted.has(w)) return;
+    muted.add(w);
+    if (muted.size > MUTED_CAP) muted.delete(muted.values().next().value); // oldest goes first
+    unswap(document, w); // off this page now; other tabs do the same from storage.onChanged
+    observer.takeRecords();
+    try {
+      // if saving fails (quota), the word stays off in this tab until it reloads
+      const p = chrome.storage.sync.set({ muted: [...muted] });
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* extension reloaded: nothing to save to */ }
+  }
+
+  // ---------- pronunciation: the browser's own text-to-speech, no network ----------
+  const canSpeak = typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+  function speak(word) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(word);
+    u.lang = "en-US";
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }
 
   // ---------- hover card: headword, definition, the word it replaced, and a report link ----------
   const REPO = "https://github.com/umarsxlim/VocabMaxx";
@@ -648,7 +704,30 @@
     report.target = "_blank";
     report.rel = "noopener noreferrer";
     report.addEventListener("click", () => setTimeout(hideCard, 0));
-    foot.append(orig, report);
+    const actions = document.createElement("span");
+    actions.className = "vsc-actions";
+    const mute = document.createElement("button");
+    mute.type = "button";
+    mute.className = "vsc-mute";
+    mute.textContent = "Don't swap";
+    mute.title = `Stop swapping "${s.dataset.head}" (undo in the VocabMaxx popup)`;
+    mute.addEventListener("click", () => {
+      muteWord(s.dataset.head);
+      hideCard();
+    });
+    actions.append(mute, report);
+    foot.append(orig, actions);
+
+    if (canSpeak) {
+      const say = document.createElement("button");
+      say.type = "button";
+      say.className = "vsc-say";
+      say.textContent = "\u{1F50A}";
+      say.title = "Pronounce";
+      say.setAttribute("aria-label", `Pronounce ${s.dataset.head}`);
+      say.addEventListener("click", () => speak(s.dataset.head));
+      head.append(" ", say);
+    }
     card.append(head, def, foot);
 
     const r = s.getBoundingClientRect();

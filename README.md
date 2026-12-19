@@ -10,10 +10,12 @@ it means and which word it replaced.
 
 ## Features
 
-- **Context-aware swaps.** 319 hand-checked dictionary entries with guards that skip the
+- **Context-aware swaps.** 317 hand-checked dictionary entries with guards that skip the
   word when it means something else ("big fan", "that's insane", "happy birthday" stay as
   they are).
-- **Hover for the definition**, plus the original word.
+- **Hover for the definition**, plus the original word. Click the speaker to hear it said.
+- **"Don't swap"** on any swap you don't like turns that word off for good. Undo it from the
+  popup.
 - **Spread out, not overwhelming.** Swaps are spaced through long tweets, and words you've
   seen recently get swapped less often, so common words don't vanish from your feed.
 - **Swap intensity** slider: Low, Medium or High, applied live.
@@ -113,6 +115,13 @@ The extension also skips hyphenated compounds ("self-important"), plain-text dom
 capitalized names at the start of a sentence ("Shy Girl", "Dr. Wise") and doubled words
 ("very very").
 
+## Demo page and store images
+
+[`docs/demo.html`](docs/demo.html) is a made-up feed that runs the real extension code: open
+it in Chrome to try VocabMaxx without X, or to record the demo GIF. `node store/build.js`
+renders the Chrome Web Store screenshots from it into `store/images/`, and
+[`store/listing.md`](store/listing.md) has the listing text and the privacy answers.
+
 ## Tests
 
 ```
@@ -133,6 +142,8 @@ npm test
   and checks the hover card's "Bad swap?" link.
 - `tests/navigation.test.js` checks that a tweet keeps the same swaps when X rebuilds it
   (opening a post, the Back button) and that the compose box is never touched.
+- `tests/card.test.js` checks the hover card's "Don't swap" and pronounce buttons and the
+  popup's list of turned-off words.
 
 The first two need nothing installed: `node tests/words.test.js` and
 `node tests/background.test.js` work on their own. GitHub

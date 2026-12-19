@@ -18,3 +18,4 @@ npm-debug.log*
 # Local secrets, just in case
 .env
 *.key
+store/.build/
